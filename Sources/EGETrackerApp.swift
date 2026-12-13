@@ -1673,7 +1673,7 @@ struct WeekView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Неделя")
                         .font(.largeTitle.weight(.heavy))
-                    Text("Настрой блоки и переноси репетиторов")
+                    Text("Настрой блоки и переноси занятия")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -1729,7 +1729,7 @@ struct WeekView: View {
                                         .foregroundColor(.secondary)
                                 }
                                 Spacer()
-                                if item.type == "tutor" {
+                                if item.type == "tutor" || item.type == "driving" {
                                     Button("Перенести") {
                                         reschedulingTutor = item
                                     }
