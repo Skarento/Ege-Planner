@@ -1,29 +1,37 @@
-name: EGETracker
-options:
-  bundleIdPrefix: app.feijoa7128
-  deploymentTarget:
-    iOS: "16.0"
-
-targets:
-  EGETracker:
-    type: application
-    platform: iOS
-    deploymentTarget: "16.0"
-    sources:
-      - path: Sources
-      - path: Assets.xcassets
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.feijoa7128.elephant2199
-        PRODUCT_NAME: EGETracker
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: "ЕГЭ Трекер"
-        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"
-        SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "1.0.1"
-        CURRENT_PROJECT_VERSION: "2"
-        CODE_SIGNING_ALLOWED: NO
-        CODE_SIGNING_REQUIRED: NO
+{
+"name": "EGETracker",
+"options": {
+"bundleIdPrefix": "app.feijoa7128",
+"deploymentTarget": {
+"iOS": "16.0"
+}
+},
+"targets": {
+"EGETracker": {
+"type": "application",
+"platform": "iOS",
+"deploymentTarget": "16.0",
+"sources": [
+{ "path": "Sources" },
+{ "path": "Assets.xcassets" }
+],
+"settings": {
+"base": {
+"PRODUCT_BUNDLE_IDENTIFIER": "app.feijoa7128.elephant2199",
+"PRODUCT_NAME": "EGETracker",
+"ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
+"GENERATE_INFOPLIST_FILE": "YES",
+"INFOPLIST_KEY_CFBundleDisplayName": "ЕГЭ Трекер",
+"INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
+"INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
+"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone": "UIInterfaceOrientationPortrait",
+"SWIFT_VERSION": "5.0",
+"MARKETING_VERSION": "1.0.1",
+"CURRENT_PROJECT_VERSION": "2",
+"CODE_SIGNING_ALLOWED": "NO",
+"CODE_SIGNING_REQUIRED": "NO"
+}
+}
+}
+}
+}
