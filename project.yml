@@ -1,45 +1,27 @@
-name: Build Unsigned iOS IPA
+name: EGETracker
+options:
+  bundleIdPrefix: app.feijoa7128
+  deploymentTarget:
+    iOS: "16.0"
 
-on:
-  push:
-    branches: [ main, master ]
-  workflow_dispatch:
-
-jobs:
-  build-ipa:
-    runs-on: macos-15
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate Xcode project
-        run: xcodegen generate
-
-      - name: Build unsigned Release .app
-        run: |
-          xcodebuild \
-            -project EGETracker.xcodeproj \
-            -scheme EGETracker \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            DEVELOPMENT_TEAM="" \
-            build
-
-      - name: Package into .ipa
-        run: |
-          mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/EGETracker.app Payload/
-          zip -r EGETracker.ipa Payload
-
-      - name: Upload EGETracker.ipa artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: EGETracker-IPA
-          path: EGETracker.ipa
+targets:
+  EGETracker:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.feijoa7128.elephant2199
+        PRODUCT_NAME: EGETracker
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: "ЕГЭ Трекер"
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait"
+        SWIFT_VERSION: "5.0"
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
