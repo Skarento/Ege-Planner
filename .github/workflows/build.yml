@@ -6,8 +6,9 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-ipa:
+  build:
     runs-on: macos-15
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -15,10 +16,116 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      - name: Generate App Icon
+        run: |
+          mkdir -p Assets.xcassets/AppIcon.appiconset
+
+          cat << 'EOF' > Assets.xcassets/Contents.json
+          {
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          EOF
+
+          cat << 'EOF' > Assets.xcassets/AppIcon.appiconset/Contents.json
+          {
+            "images" : [
+              {
+                "filename" : "AppIcon.png",
+                "idiom" : "universal",
+                "platform" : "ios",
+                "size" : "1024x1024"
+              }
+            ],
+            "info" : {
+              "author" : "xcode",
+              "version" : 1
+            }
+          }
+          EOF
+
+          cat << 'EOF' > generate_icon.swift
+          import AppKit
+
+          let size = 1024
+          guard let rep = NSBitmapImageRep(
+              bitmapDataPlanes: nil,
+              pixelsWide: size,
+              pixelsHigh: size,
+              bitsPerSample: 8,
+              samplesPerPixel: 4,
+              hasAlpha: true,
+              isPlanar: false,
+              colorSpaceName: .deviceRGB,
+              bytesPerRow: 0,
+              bitsPerPixel: 0
+          ) else { exit(1) }
+
+          NSGraphicsContext.saveGraphicsState()
+          NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+
+          let rect = NSRect(x: 0, y: 0, width: size, height: size)
+
+          // Dark navy-indigo gradient background
+          let bgGradient = NSGradient(
+              starting: NSColor(calibratedRed: 0.06, green: 0.09, blue: 0.18, alpha: 1.0),
+              ending: NSColor(calibratedRed: 0.12, green: 0.18, blue: 0.34, alpha: 1.0)
+          )
+          bgGradient?.draw(in: rect, angle: 135)
+
+          // Subtle top-right glow
+          let glowRect = NSRect(x: 420, y: 420, width: 700, height: 700)
+          let glowPath = NSBezierPath(ovalIn: glowRect)
+          NSColor(calibratedRed: 0.04, green: 0.52, blue: 1.0, alpha: 0.14).setFill()
+          glowPath.fill()
+
+          // Bold "ЕГЭ" title
+          let paragraph = NSMutableParagraphStyle()
+          paragraph.alignment = .center
+          let titleAttrs: [NSAttributedString.Key: Any] = [
+              .font: NSFont.systemFont(ofSize: 270, weight: .heavy),
+              .foregroundColor: NSColor.white,
+              .paragraphStyle: paragraph
+          ]
+          let title = NSString(string: "ЕГЭ")
+          title.draw(in: NSRect(x: 0, y: 455, width: size, height: 330), withAttributes: titleAttrs)
+
+          // 4 Tracker Squares at the bottom
+          let squareColors: [NSColor] = [
+              NSColor(calibratedRed: 0.20, green: 0.78, blue: 0.35, alpha: 1.0),
+              NSColor(calibratedRed: 0.20, green: 0.78, blue: 0.35, alpha: 1.0),
+              NSColor(calibratedRed: 0.04, green: 0.52, blue: 1.00, alpha: 1.0),
+              NSColor(calibratedRed: 0.75, green: 0.35, blue: 0.95, alpha: 1.0)
+          ]
+          let sqSize: CGFloat = 136
+          let spacing: CGFloat = 34
+          let totalWidth = sqSize * 4 + spacing * 3
+          let startX = (CGFloat(size) - totalWidth) / 2.0
+          let startY: CGFloat = 210
+
+          for (i, color) in squareColors.enumerated() {
+              let x = startX + CGFloat(i) * (sqSize + spacing)
+              let sqRect = NSRect(x: x, y: startY, width: sqSize, height: sqSize)
+              let path = NSBezierPath(roundedRect: sqRect, xRadius: 34, yRadius: 34)
+              color.setFill()
+              path.fill()
+          }
+
+          NSGraphicsContext.restoreGraphicsState()
+
+          if let pngData = rep.representation(using: .png, properties: [:]) {
+              try pngData.write(to: URL(fileURLWithPath: "Assets.xcassets/AppIcon.appiconset/AppIcon.png"))
+          }
+          EOF
+
+          swift generate_icon.swift
+
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Build unsigned Release .app
+      - name: Build unsigned Release app
         run: |
           xcodebuild \
             -project EGETracker.xcodeproj \
@@ -29,16 +136,15 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            DEVELOPMENT_TEAM="" \
             build
 
-      - name: Package into .ipa
+      - name: Package IPA
         run: |
           mkdir -p Payload
           cp -r build/Build/Products/Release-iphoneos/EGETracker.app Payload/
           zip -r EGETracker.ipa Payload
 
-      - name: Upload EGETracker.ipa artifact
+      - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
           name: EGETracker-IPA
