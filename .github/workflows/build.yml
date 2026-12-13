@@ -1,48 +1,52 @@
 {
-"name": "Build Unsigned iOS IPA",
-"on": {
-"push": {
-"branches": ["main"]
-},
-"workflow_dispatch": {}
-},
-"jobs": {
-"build-ipa": {
-"runs-on": "macos-latest",
-"steps": [
-{
-"name": "Checkout repository",
-"uses": "actions/checkout@v4"
-},
-{
-"name": "Generate App Icon",
-"run": "mkdir -p Assets.xcassets/AppIcon.appiconset\necho '{"info":{"author":"xcode","version":1}}' > Assets.xcassets/Contents.json\necho '{"images":[{"filename":"AppIcon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > Assets.xcassets/AppIcon.appiconset/Contents.json\ncat << 'EOF' > gen_icon.swift\nimport AppKit\nimport Foundation\nlet rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1024, pixelsHigh: 1024, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!\nNSGraphicsContext.saveGraphicsState()\nNSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)\nlet ctx = NSGraphicsContext.current!.cgContext\nlet colors = [NSColor(calibratedRed: 0.05, green: 0.09, blue: 0.18, alpha: 1.0).cgColor, NSColor(calibratedRed: 0.04, green: 0.35, blue: 0.85, alpha: 1.0).cgColor] as CFArray\nlet gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0.0, 1.0])!\nctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: 1024), end: CGPoint(x: 1024, y: 0), options: [])\nlet p = NSMutableParagraphStyle()\np.alignment = .center\nlet attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 310, weight: .heavy), .foregroundColor: NSColor.white, .paragraphStyle: p]\n("ЕГЭ" as NSString).draw(in: CGRect(x: 0, y: 420, width: 1024, height: 380), withAttributes: attrs)\nlet sqColors = [NSColor(calibratedRed: 0.20, green: 0.78, blue: 0.35, alpha: 1.0), NSColor(calibratedRed: 0.20, green: 0.78, blue: 0.35, alpha: 1.0), NSColor(calibratedRed: 0.20, green: 0.78, blue: 0.35, alpha: 1.0), NSColor(calibratedRed: 0.75, green: 0.35, blue: 0.95, alpha: 1.0)]\nlet sqSize: CGFloat = 148\nlet gap: CGFloat = 34\nlet startX = (1024 - (sqSize * 4 + gap * 3)) / 2\nfor i in 0..<4 { let rect = CGRect(x: startX + CGFloat(i) * (sqSize + gap), y: 210, width: sqSize, height: sqSize); sqColors[i].setFill(); NSBezierPath(roundedRect: rect, xRadius: 36, yRadius: 36).fill() }\nNSGraphicsContext.restoreGraphicsState()\nlet pngData = rep.representation(using: .png, properties: [:])!\ntry pngData.write(to: URL(fileURLWithPath: "Assets.xcassets/AppIcon.appiconset/AppIcon.png"))\nEOF\nswift gen_icon.swift\nrm gen_icon.swift"
-},
-{
-"name": "Install XcodeGen",
-"run": "brew install xcodegen"
-},
-{
-"name": "Generate Xcode project",
-"run": "xcodegen generate"
-},
-{
-"name": "Build unsigned Release .app",
-"run": "xcodebuild -project EGETracker.xcodeproj -scheme EGETracker -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="""
-},
-{
-"name": "Package into .ipa",
-"run": "mkdir -p Payload && cp -r build/Build/Products/Release-iphoneos/EGETracker.app Payload/ && zip -r EGETracker.ipa Payload"
-},
-{
-"name": "Upload EGETracker.ipa artifact",
-"uses": "actions/upload-artifact@v4",
-"with": {
-"name": "EGETracker-IPA",
-"path": "EGETracker.ipa"
-}
-}
-]
-}
-}
+  "name": "Build Unsigned iOS IPA",
+  "on": {
+    "push": {
+      "branches": ["main"]
+    },
+    "workflow_dispatch": {}
+  },
+  "jobs": {
+    "build-ipa": {
+      "runs-on": "macos-latest",
+      "steps": [
+        {
+          "name": "Checkout repository",
+          "uses": "actions/checkout@v4"
+        },
+        {
+          "name": "Create Assets catalog",
+          "run": "mkdir -p Assets.xcassets/AppIcon.appiconset\ncat << 'EOF' > Assets.xcassets/Contents.json\n{\"info\":{\"author\":\"xcode\",\"version\":1}}\nEOF\ncat << 'EOF' > Assets.xcassets/AppIcon.appiconset/Contents.json\n{\"images\":[{\"filename\":\"AppIcon.png\",\"idiom\":\"universal\",\"platform\":\"ios\",\"size\":\"1024x1024\"}],\"info\":{\"author\":\"xcode\",\"version\":1}}\nEOF"
+        },
+        {
+          "name": "Generate App Icon",
+          "run": "cat << 'EOF' > gen_icon.swift\nimport AppKit\nlet rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1024, pixelsHigh: 1024, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!\nNSGraphicsContext.saveGraphicsState()\nNSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)\nlet ctx = NSGraphicsContext.current!.cgContext\nlet colors = [NSColor(calibratedRed: 0.05, green: 0.09, blue: 0.18, alpha: 1.0).cgColor, NSColor(calibratedRed: 0.04, green: 0.35, blue: 0.85, alpha: 1.0).cgColor] as CFArray\nlet grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0.0, 1.0])!\nctx.drawLinearGradient(grad, start: CGPoint(x: 0, y: 1024), end: CGPoint(x: 1024, y: 0), options: [])\nlet p = NSMutableParagraphStyle()\np.alignment = .center\nlet attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 310, weight: .heavy), .foregroundColor: NSColor.white, .paragraphStyle: p]\n(\"ЕГЭ\" as NSString).draw(in: CGRect(x: 0, y: 420, width: 1024, height: 380), withAttributes: attrs)\nlet sqColors = [NSColor(calibratedRed: 0.20, green: 0.78, blue: 0.35, alpha: 1.0), NSColor(calibratedRed: 0.20, green: 0.78, blue: 0.35, alpha: 1.0), NSColor(calibratedRed: 0.20, green: 0.78, blue: 0.35, alpha: 1.0), NSColor(calibratedRed: 0.75, green: 0.35, blue: 0.95, alpha: 1.0)]\nfor i in 0..<4 {\nlet rect = CGRect(x: 165 + CGFloat(i) * 182, y: 210, width: 148, height: 148)\nsqColors[i].setFill()\nNSBezierPath(roundedRect: rect, xRadius: 36, yRadius: 36).fill()\n}\nNSGraphicsContext.restoreGraphicsState()\ntry rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: \"Assets.xcassets/AppIcon.appiconset/AppIcon.png\"))\nEOF\nswift gen_icon.swift\nrm gen_icon.swift"
+        },
+        {
+          "name": "Install XcodeGen",
+          "run": "brew install xcodegen"
+        },
+        {
+          "name": "Generate Xcode project",
+          "run": "xcodegen generate"
+        },
+        {
+          "name": "Build unsigned Release .app",
+          "run": "xcodebuild -project EGETracker.xcodeproj -scheme EGETracker -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=\"\""
+        },
+        {
+          "name": "Package into .ipa",
+          "run": "mkdir -p Payload && cp -r build/Build/Products/Release-iphoneos/EGETracker.app Payload/ && zip -r EGETracker.ipa Payload"
+        },
+        {
+          "name": "Upload EGETracker.ipa artifact",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "EGETracker-IPA",
+            "path": "EGETracker.ipa"
+          }
+        }
+      ]
+    }
+  }
 }
