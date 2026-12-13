@@ -88,7 +88,25 @@ struct NotificationSettings: Codable, Equatable {
 
 struct ExamDates: Codable, Equatable {
     var russian: String = "2027-06-04"
+    var math: String = "2027-06-07"
     var info: String = "2027-06-18"
+
+    init(russian: String = "2027-06-04", math: String = "2027-06-07", info: String = "2027-06-18") {
+        self.russian = russian
+        self.math = math
+        self.info = info
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case russian, math, info
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        russian = try c.decodeIfPresent(String.self, forKey: .russian) ?? "2027-06-04"
+        math = try c.decodeIfPresent(String.self, forKey: .math) ?? "2027-06-07"
+        info = try c.decodeIfPresent(String.self, forKey: .info) ?? "2027-06-18"
+    }
 }
 
 struct AppData: Codable, Equatable {
@@ -152,6 +170,13 @@ enum DateHelper {
 
     static func date(fromISO iso: String) -> Date {
         isoFormatter.date(from: iso) ?? Date()
+    }
+
+    static func dayMonthLabel(fromISO iso: String) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ru_RU")
+        f.dateFormat = "d MMMM"
+        return f.string(from: date(fromISO: iso))
     }
 
     static func timeToDate(_ timeStr: String) -> Date {
@@ -1020,7 +1045,7 @@ struct TodayView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 10)
             .padding(.top, 8)
             .padding(.bottom, 24)
         }
@@ -1793,7 +1818,7 @@ struct WeekView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 10)
             .padding(.top, 8)
             .padding(.bottom, 24)
         }
@@ -2038,6 +2063,9 @@ struct ProgressTabView: View {
         let streak = store.currentStreak()
         let todayISO = DateHelper.todayISO()
         let todayStatus = store.dayStatus(for: DateHelper.todayDayIndex())
+        let rusRem = DateHelper.calcLessonsRemaining(examDateISO: store.data.exams.russian, lessonsPerWeek: 2)
+        let mathRem = DateHelper.calcLessonsRemaining(examDateISO: store.data.exams.math, lessonsPerWeek: 1)
+        let infRem = DateHelper.calcLessonsRemaining(examDateISO: store.data.exams.info, lessonsPerWeek: 1)
 
         // Combine historical + today solved counts
         let allSubjectKeys = Array(Set(["russian", "info"] + Array(store.data.customSubjects.keys) + Array(stats.doneBySubject.keys)))
@@ -2089,6 +2117,60 @@ struct ProgressTabView: View {
                     .iosCard()
                 }
 
+                // Exam Countdown Card
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("ДО ЕГЭ ОСТАЛОСЬ")
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(.secondary)
+
+                    HStack {
+                        Circle().fill(Color(hex: "0A84FF")).frame(width: 8, height: 8)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Русский язык").font(.subheadline.weight(.semibold))
+                            Text(DateHelper.dayMonthLabel(fromISO: store.data.exams.russian))
+                                .font(.caption2).foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text("\(rusRem.days) дн.").font(.subheadline.weight(.bold)).foregroundColor(Color(hex: "0A84FF"))
+                            Text("\(rusRem.lessons) зан.").font(.caption2).foregroundColor(.secondary)
+                        }
+                    }
+
+                    Divider().opacity(0.4)
+
+                    HStack {
+                        Circle().fill(Color(hex: "FF9F0A")).frame(width: 8, height: 8)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Математика (профиль)").font(.subheadline.weight(.semibold))
+                            Text(DateHelper.dayMonthLabel(fromISO: store.data.exams.math))
+                                .font(.caption2).foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        Text("\(mathRem.days) дн.")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundColor(Color(hex: "FF9F0A"))
+                    }
+
+                    Divider().opacity(0.4)
+
+                    HStack {
+                        Circle().fill(Color(hex: "BF5AF2")).frame(width: 8, height: 8)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Информатика").font(.subheadline.weight(.semibold))
+                            Text(DateHelper.dayMonthLabel(fromISO: store.data.exams.info))
+                                .font(.caption2).foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text("\(infRem.days) дн.").font(.subheadline.weight(.bold)).foregroundColor(Color(hex: "BF5AF2"))
+                            Text("\(infRem.lessons) зан.").font(.caption2).foregroundColor(.secondary)
+                        }
+                    }
+                }
+                .padding(16)
+                .iosCard()
+
                 // Current Month Calendar
                 MonthCalendarCard(
                     history: store.data.calendarHistory,
@@ -2127,7 +2209,7 @@ struct ProgressTabView: View {
                 .padding(16)
                 .iosCard()
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 10)
             .padding(.top, 8)
             .padding(.bottom, 24)
         }
@@ -2256,6 +2338,16 @@ struct SettingsView: View {
         )
     }
 
+    private var mathExamBinding: Binding<Date> {
+        Binding(
+            get: { DateHelper.date(fromISO: store.data.exams.math) },
+            set: {
+                store.data.exams.math = DateHelper.isoFormatter.string(from: $0)
+                store.save()
+            }
+        )
+    }
+
     private var infExamBinding: Binding<Date> {
         Binding(
             get: { DateHelper.date(fromISO: store.data.exams.info) },
@@ -2291,6 +2383,12 @@ struct SettingsView: View {
                         .foregroundColor(.secondary)
 
                     DatePicker("Русский язык", selection: rusExamBinding, displayedComponents: .date)
+                        .environment(\.locale, Locale(identifier: "ru_RU"))
+                        .font(.subheadline)
+
+                    Divider().opacity(0.4)
+
+                    DatePicker("Математика (профиль)", selection: mathExamBinding, displayedComponents: .date)
                         .environment(\.locale, Locale(identifier: "ru_RU"))
                         .font(.subheadline)
 
@@ -2398,7 +2496,7 @@ struct SettingsView: View {
                 .padding(16)
                 .iosCard()
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 10)
             .padding(.top, 8)
             .padding(.bottom, 24)
         }
