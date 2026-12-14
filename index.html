@@ -1706,52 +1706,6 @@
       renderApp(false);
     }
 
-    function addBonusTask(dayIdx, blockId) {
-      const block = (appData.studyBlocks[String(dayIdx)] || []).find(b => b.id === blockId);
-      if (!block) return;
-      const newId = makeUUID();
-      block.tasks.push({ id: newId, status: 'done', isBonus: true });
-      lastBonusAnim = { blockId, taskId: newId, dir: 'right' };
-      saveAppData(true);
-      renderApp(false);
-    }
-
-    function solveAllInBlock(dayIdx, blockId) {
-      const block = (appData.studyBlocks[String(dayIdx)] || []).find(b => b.id === blockId);
-      if (!block) return;
-      const baseTasks = block.tasks.filter(t => !t.isBonus);
-      const allDone = baseTasks.length > 0 && baseTasks.every(t => t.status === 'done');
-      const nextStatus = allDone ? 'empty' : 'done';
-      baseTasks.forEach(t => { t.status = nextStatus; });
-      lastBonusAnim = { blockId: null, taskId: null, dir: null };
-      const cur = getCurrentStreak();
-      if (cur > appData.bestStreak) appData.bestStreak = cur;
-      saveAppData(true);
-      renderApp(false);
-    }
-
-    function toggleStopwatch(dayIdx, blockId) {
-      const block = (appData.studyBlocks[String(dayIdx)] || []).find(b => b.id === blockId);
-      if (!block) return;
-      if (block.timerStartedAt != null) {
-        block.timerAccumulatedSec = getBlockElapsedSeconds(block);
-        block.timerStartedAt = null;
-      } else {
-        block.timerStartedAt = unixSecondsNow();
-      }
-      saveAppData(true);
-      renderApp(false);
-    }
-
-    function resetStopwatch(dayIdx, blockId) {
-      const block = (appData.studyBlocks[String(dayIdx)] || []).find(b => b.id === blockId);
-      if (!block) return;
-      block.timerAccumulatedSec = 0;
-      block.timerStartedAt = null;
-      saveAppData(true);
-      renderApp(false);
-    }
-
     // Live 1-second stopwatch DOM ticker
     setInterval(() => {
       const todayIdx = getTodayDayIndex();
@@ -1820,13 +1774,6 @@
       if (appData.todayNotes) delete appData.todayNotes[subjectKey];
       if (!appData.todayNotesUpdatedAt) appData.todayNotesUpdatedAt = {};
       appData.todayNotesUpdatedAt[subjectKey] = unixSecondsNow();
-      saveAppData(true);
-      closeModal();
-      renderApp(false);
-    }
-
-    function clearTodayNote(subjectKey) {
-      if (appData.todayNotes) delete appData.todayNotes[subjectKey];
       saveAppData(true);
       closeModal();
       renderApp(false);
@@ -2564,15 +2511,6 @@
       closeModal();
       renderApp(true);
       showToast('Полный сброс выполнен', 'Данные возвращены к стандарту и синхронизируются с облаком.');
-    }
-
-    function confirmResetAll() {
-      appData = getDefaultAppData();
-      saveAppData(true);
-      applyTheme();
-      closeModal();
-      renderApp(true);
-      showToast('Сброшено', 'Данные возвращены к исходным.');
     }
 
     // =========================================================================
