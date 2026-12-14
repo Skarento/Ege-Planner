@@ -1,0 +1,3496 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="application-name" content="ЕГЭ Трекер" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="ЕГЭ Трекер" />
+  <title>ЕГЭ Трекер</title>
+  <!-- SVG App Icon (matches iOS AppIcon) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%230d172e'/%3E%3Cstop offset='100%25' stop-color='%230a59d9'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='112' fill='url(%23g)'/%3E%3Ctext x='256' y='265' text-anchor='middle' fill='%23ffffff' font-family='Inter,Arial,sans-serif' font-weight='800' font-size='155'%3E%D0%95%D0%93%D0%AD%3C/text%3E%3Crect x='82' y='330' width='74' height='74' rx='18' fill='%2334c759'/%3E%3Crect x='173' y='330' width='74' height='74' rx='18' fill='%2334c759'/%3E%3Crect x='264' y='330' width='74' height='74' rx='18' fill='%2334c759'/%3E%3Crect x='355' y='330' width='74' height='74' rx='18' fill='%23bf5af2'/%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --font-main: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: var(--font-main);
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    /* Dark & Light Theme Tokens */
+    body.theme-dark {
+      --bg-primary: #000000;
+      --bg-sidebar: #0d0d0f;
+      --bg-card: #1c1c1e;
+      --bg-card-elevated: #2c2c2e;
+      --bg-input: #2c2c2e;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --text-primary: #ffffff;
+      --text-secondary: #98989f;
+      --text-tertiary: #636366;
+      --square-empty: #2c2c2e;
+      --square-empty-text: #8e8e93;
+      --nav-bg: rgba(18, 18, 20, 0.92);
+    }
+
+    body.theme-light {
+      --bg-primary: #f2f2f7;
+      --bg-sidebar: #ffffff;
+      --bg-card: #ffffff;
+      --bg-card-elevated: #f2f2f7;
+      --bg-input: #e5e5ea;
+      --border-subtle: rgba(0, 0, 0, 0.07);
+      --text-primary: #000000;
+      --text-secondary: #6c6c70;
+      --text-tertiary: #aeaeb2;
+      --square-empty: #e5e5ea;
+      --square-empty-text: #6c6c70;
+      --nav-bg: rgba(255, 255, 255, 0.92);
+    }
+
+    body {
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+    }
+
+    .app-sidebar {
+      background-color: var(--bg-sidebar);
+      border-right: 1px solid var(--border-subtle);
+    }
+
+    .ios-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 22px;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .ios-card-elevated {
+      background-color: var(--bg-card-elevated);
+      border-radius: 16px;
+    }
+
+    .ios-input {
+      background-color: var(--bg-input);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 10px 14px;
+      font-size: 14px;
+      width: 100%;
+      outline: none;
+      transition: border-color 0.18s ease;
+    }
+    .ios-input:focus { border-color: #0a84ff; }
+
+    /* Animations */
+    @keyframes tabFadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .tab-animate {
+      animation: tabFadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+    .pulse-dot {
+      animation: pulseSoft 1.5s infinite ease-in-out;
+    }
+
+    @keyframes bonusAppear {
+      0% { opacity: 0; transform: scale(0.45) translateX(-10px); }
+      70% { opacity: 1; transform: scale(1.06) translateX(0); }
+      100% { opacity: 1; transform: scale(1) translateX(0); }
+    }
+    .bonus-enter {
+      animation: bonusAppear 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes bonusLeave {
+      0% { opacity: 1; transform: scale(1); }
+      100% { opacity: 0; transform: scale(0.35) translateX(-8px); }
+    }
+    .bonus-exit {
+      animation: bonusLeave 0.18s ease-in forwards;
+      pointer-events: none;
+    }
+
+    @keyframes plusSlideRight {
+      0% { transform: translateX(-18px) scale(0.92); opacity: 0.7; }
+      100% { transform: translateX(0) scale(1); opacity: 1; }
+    }
+    .plus-shifted-right {
+      animation: plusSlideRight 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes plusSlideLeft {
+      0% { transform: translateX(18px) scale(0.92); opacity: 0.7; }
+      100% { transform: translateX(0) scale(1); opacity: 1; }
+    }
+    .plus-shifted-left {
+      animation: plusSlideLeft 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Task Square */
+    .task-sq {
+      height: 44px;
+      border-radius: 13px;
+      font-weight: 700;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease;
+    }
+    .task-sq:hover { filter: brightness(1.07); }
+    .task-sq:active { transform: scale(0.92); }
+    .task-sq.empty {
+      background-color: var(--square-empty);
+      color: var(--square-empty-text);
+    }
+    .task-sq.done {
+      background: linear-gradient(145deg, #34c759, #28a745);
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(52, 199, 89, 0.28);
+    }
+    .task-sq.failed {
+      background: linear-gradient(145deg, #ff453a, #d70015);
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(255, 69, 58, 0.28);
+    }
+    .task-sq.excused {
+      background: linear-gradient(145deg, #ffd60a, #e5a900);
+      color: #1c1c1e;
+      box-shadow: 0 4px 12px rgba(255, 214, 10, 0.24);
+    }
+    .task-sq.bonus {
+      background: linear-gradient(145deg, #30d158, #1fa344);
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(48, 209, 88, 0.3);
+      position: relative;
+    }
+    .task-sq.bonus::after {
+      content: "+";
+      position: absolute;
+      top: 2px;
+      right: 5px;
+      font-size: 9px;
+      font-weight: 900;
+      opacity: 0.85;
+    }
+    .task-sq.plus-btn {
+      background-color: transparent;
+      border: 1.5px dashed var(--text-tertiary);
+      color: var(--text-secondary);
+      font-size: 20px;
+      font-weight: 600;
+    }
+    .task-sq.plus-btn:hover {
+      border-color: #34c759;
+      color: #34c759;
+    }
+
+    .stopwatch-digits {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum";
+      letter-spacing: 0.04em;
+    }
+
+    /* Switch */
+    .ios-switch {
+      width: 48px;
+      height: 28px;
+      border-radius: 999px;
+      background: #39393d;
+      position: relative;
+      cursor: pointer;
+      transition: background 0.22s ease;
+      flex-shrink: 0;
+    }
+    .ios-switch.on { background: #34c759; }
+    .ios-switch::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .ios-switch.on::after { transform: translateX(20px); }
+
+    /* Center Modal for Desktop */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.58);
+      backdrop-filter: blur(5px);
+      z-index: 60;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .modal-panel {
+      width: 100%;
+      max-width: 460px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 26px;
+      padding: 22px;
+      max-height: 88vh;
+      overflow-y: auto;
+      transform: scale(0.95) translateY(8px);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.45);
+    }
+    .modal-backdrop.open .modal-panel {
+      transform: scale(1) translateY(0);
+    }
+
+    /* Toast Banner */
+    .toast-banner {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 80;
+      max-width: 360px;
+      transform: translateY(-140%);
+      opacity: 0;
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+    .toast-banner.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    /* Mobile bottom bar */
+    .mobile-tabbar {
+      background: var(--nav-bg);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    /* Subtle scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(142, 142, 147, 0.28); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(142, 142, 147, 0.45); }
+  </style>
+</head>
+<body class="theme-dark">
+
+  <!-- Toast Notification -->
+  <div id="toastBanner" class="toast-banner rounded-2xl p-3.5 shadow-2xl border border-white/15 bg-[#1c1c1e]/95 text-white cursor-pointer" onclick="hideToast()">
+    <div class="flex items-start gap-3">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#0d172e] to-[#0a59d9] flex flex-col items-center justify-center shrink-0 border border-white/10">
+        <span class="font-extrabold text-[10px] leading-none">ЕГЭ</span>
+        <div class="flex gap-0.5 mt-1">
+          <span class="w-1 h-1 rounded-[1.5px] bg-[#34c759]"></span>
+          <span class="w-1 h-1 rounded-[1.5px] bg-[#34c759]"></span>
+          <span class="w-1 h-1 rounded-[1.5px] bg-[#bf5af2]"></span>
+        </div>
+      </div>
+      <div class="flex-1 min-w-0">
+        <div class="text-xs font-bold text-white truncate" id="toastTitle">ЕГЭ Трекер</div>
+        <p class="text-xs leading-snug text-white/80 mt-0.5" id="toastBody"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- App Shell -->
+  <div class="min-h-screen flex flex-col lg:flex-row">
+
+    <!-- Desktop Sidebar -->
+    <aside class="app-sidebar hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 lg:left-0 p-4 z-30">
+      <!-- Brand -->
+      <div class="flex items-center gap-3 px-2 py-2 mb-6">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0d172e] to-[#0a59d9] flex flex-col items-center justify-center shrink-0 shadow-md border border-white/10 text-white">
+          <span class="font-extrabold text-[11px] leading-none">ЕГЭ</span>
+          <div class="flex gap-0.5 mt-1">
+            <span class="w-1.5 h-1.5 rounded-[2px] bg-[#34c759]"></span>
+            <span class="w-1.5 h-1.5 rounded-[2px] bg-[#34c759]"></span>
+            <span class="w-1.5 h-1.5 rounded-[2px] bg-[#bf5af2]"></span>
+          </div>
+        </div>
+        <div class="min-w-0">
+          <div class="text-[15px] font-extrabold tracking-tight leading-tight">ЕГЭ Трекер</div>
+          <div class="text-[11px]" style="color: var(--text-secondary)">ПК + iPhone Синхро</div>
+        </div>
+      </div>
+
+      <!-- Nav Links -->
+      <nav class="space-y-1.5 flex-1" id="desktopNav">
+        <button onclick="switchTab('today')" data-tab="today" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-semibold transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="3" y="4" width="18" height="18" rx="4"/><path d="M16 2v4M8 2v4M3 10h18"/>
+          </svg>
+          <span>Сегодня</span>
+        </button>
+        <button onclick="switchTab('week')" data-tab="week" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-semibold transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M4 6h16M4 12h16M4 18h10"/>
+          </svg>
+          <span>Неделя</span>
+        </button>
+        <button onclick="switchTab('progress')" data-tab="progress" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-semibold transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M18 20V10M12 20V4M6 20v-6"/>
+          </svg>
+          <span>Прогресс</span>
+        </button>
+        <button onclick="switchTab('settings')" data-tab="settings" class="nav-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-semibold transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+          <span>Настройки</span>
+        </button>
+      </nav>
+
+      <!-- Sidebar Footer: Cloud Sync Status + Quick Theme Toggle -->
+      <div class="space-y-2 pt-4 border-t" style="border-color: var(--border-subtle)">
+        <button onclick="onSyncPillClick()" id="sidebarSyncCard"
+          class="w-full text-left p-3 rounded-2xl ios-card-elevated hover:brightness-110 transition">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold flex items-center gap-1.5" id="syncStatusTitle">☁️ Облако</span>
+            <span class="w-2 h-2 rounded-full bg-zinc-500" id="syncStatusDot"></span>
+          </div>
+          <div class="text-[11px] mt-1 truncate" style="color: var(--text-secondary)" id="syncStatusSubtitle">
+            Не подключено
+          </div>
+        </button>
+
+        <button onclick="toggleTheme()" class="w-full py-2 px-3 rounded-2xl text-xs font-semibold flex items-center justify-between hover:opacity-90 transition" style="color: var(--text-secondary)">
+          <span id="sidebarThemeLabel">🌙 Тёмная тема</span>
+          <span>Переключить</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Mobile / Compact Top Header -->
+    <header class="lg:hidden sticky top-0 z-30 px-4 py-3 flex items-center justify-between border-b" style="background: var(--nav-bg); backdrop-filter: blur(18px); border-color: var(--border-subtle)">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-[#0d172e] to-[#0a59d9] flex items-center justify-center text-white font-extrabold text-[10px]">ЕГЭ</div>
+        <span class="font-extrabold text-sm">ЕГЭ Трекер</span>
+      </div>
+      <button onclick="onSyncPillClick()" id="mobileSyncBadge" class="px-2.5 py-1 rounded-full text-[11px] font-bold ios-card-elevated flex items-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-zinc-500" id="mobileSyncDot"></span>
+        <span id="mobileSyncText">Облако</span>
+      </button>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 lg:pl-64 pb-24 lg:pb-10">
+      <div id="mainContent" class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 lg:py-7">
+        <!-- Rendered dynamically -->
+      </div>
+    </main>
+
+    <!-- Mobile Bottom Tab Bar -->
+    <nav class="mobile-tabbar lg:hidden fixed bottom-0 left-0 right-0 px-2 py-2 z-30">
+      <div class="grid grid-cols-4 gap-1 max-w-md mx-auto">
+        <button onclick="switchTab('today')" data-tab="today" class="mobile-tab-btn flex flex-col items-center py-1 rounded-xl">
+          <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="3" y="4" width="18" height="18" rx="4"/><path d="M16 2v4M8 2v4M3 10h18"/>
+          </svg>
+          <span class="text-[10px] font-semibold">Сегодня</span>
+        </button>
+        <button onclick="switchTab('week')" data-tab="week" class="mobile-tab-btn flex flex-col items-center py-1 rounded-xl">
+          <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M4 6h16M4 12h16M4 18h10"/>
+          </svg>
+          <span class="text-[10px] font-semibold">Неделя</span>
+        </button>
+        <button onclick="switchTab('progress')" data-tab="progress" class="mobile-tab-btn flex flex-col items-center py-1 rounded-xl">
+          <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M18 20V10M12 20V4M6 20v-6"/>
+          </svg>
+          <span class="text-[10px] font-semibold">Прогресс</span>
+        </button>
+        <button onclick="switchTab('settings')" data-tab="settings" class="mobile-tab-btn flex flex-col items-center py-1 rounded-xl">
+          <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+          <span class="text-[10px] font-semibold">Настройки</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Reusable Desktop Modal -->
+  <div id="modalBackdrop" class="modal-backdrop" onclick="handleModalBackdrop(event)">
+    <div class="modal-panel" id="modalContent"></div>
+  </div>
+
+  <!-- Hidden Backup File Input -->
+  <input type="file" id="backupFileInput" accept=".json" class="hidden" onchange="handleImportFile(event)" />
+
+  <script>
+    // =========================================================================
+    // CONSTANTS & STORAGE KEYS
+    // Note: AppData JSON schema matches Sources/EGETrackerApp.swift 1:1
+    // =========================================================================
+    const DATA_STORAGE_KEY = 'ege_tracker_appdata_v1';
+    const UI_STORAGE_KEY = 'ege_tracker_pc_ui_v1';
+    const TOKEN_STORAGE_KEY = 'ege_tracker_github_token';
+    const GIST_ID_STORAGE_KEY = 'ege_tracker_github_gist_id';
+    const LAST_SYNCED_KEY = 'ege_tracker_last_synced_at';
+    const DIRTY_KEY = 'ege_tracker_has_pending_local';
+    const SYNC_BASE_KEY = 'ege_tracker_sync_base_v1';
+    const SYNC_FILENAME = 'ege_tracker_sync.json';
+
+    const DAY_SHORT = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+    const DAY_FULL = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
+    const DAY_ACC = ['понедельник', 'вторник', 'среду', 'четверг', 'пятницу', 'субботу', 'воскресенье'];
+    const MONTHS_RU = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+    const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+    const MONTHS_SHORT = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+
+    const CUSTOM_PALETTE = ['30D158', '64D2FF', 'FF375F', 'FFD60A'];
+
+    // Generate crisp 512x512 PNG icon via Canvas so Windows desktop shortcuts & taskbar show a sharp icon
+    function generatePngAppIcon() {
+      try {
+        const size = 512;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+
+        // Rounded square background with navy-to-blue gradient (matches iOS AppIcon)
+        const r = 112;
+        ctx.beginPath();
+        ctx.moveTo(r, 0);
+        ctx.lineTo(size - r, 0);
+        ctx.quadraticCurveTo(size, 0, size, r);
+        ctx.lineTo(size, size - r);
+        ctx.quadraticCurveTo(size, size, size - r, size);
+        ctx.lineTo(r, size);
+        ctx.quadraticCurveTo(0, size, 0, size - r);
+        ctx.lineTo(0, r);
+        ctx.quadraticCurveTo(0, 0, r, 0);
+        ctx.closePath();
+
+        const grad = ctx.createLinearGradient(0, 0, size, size);
+        grad.addColorStop(0, '#0d172e');
+        grad.addColorStop(1, '#0a59d9');
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        // Bold "ЕГЭ" title
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 156px Inter, "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('ЕГЭ', size / 2, 205);
+
+        // 4 colorful task squares at bottom
+        const sqColors = ['#34c759', '#34c759', '#34c759', '#bf5af2'];
+        const sqSize = 74;
+        const gap = 17;
+        const startX = (size - (sqSize * 4 + gap * 3)) / 2;
+        const y = 326;
+        const sqR = 18;
+
+        sqColors.forEach((col, i) => {
+          const x = startX + i * (sqSize + gap);
+          ctx.beginPath();
+          ctx.moveTo(x + sqR, y);
+          ctx.lineTo(x + sqSize - sqR, y);
+          ctx.quadraticCurveTo(x + sqSize, y, x + sqSize, y + sqR);
+          ctx.lineTo(x + sqSize, y + sqSize - sqR);
+          ctx.quadraticCurveTo(x + sqSize, y + sqSize, x + sqSize - sqR, y + sqSize);
+          ctx.lineTo(x + sqR, y + sqSize);
+          ctx.quadraticCurveTo(x, y + sqSize, x, y + sqSize - sqR);
+          ctx.lineTo(x, y + sqR);
+          ctx.quadraticCurveTo(x, y, x + sqR, y);
+          ctx.closePath();
+          ctx.fillStyle = col;
+          ctx.fill();
+        });
+
+        return canvas.toDataURL('image/png');
+      } catch (e) {
+        return null;
+      }
+    }
+
+    // Dynamic PWA Manifest + PNG Favicon injection so Chrome/Edge installs as a native window with icon
+    (function attachManifest() {
+      try {
+        const pngIcon = generatePngAppIcon();
+        const svgIcon = "data:image/svg+xml," + encodeURIComponent(
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0d172e"/><stop offset="100%" stop-color="#0a59d9"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#g)"/><text x="256" y="265" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-weight="800" font-size="155">ЕГЭ</text><rect x="82" y="330" width="74" height="74" rx="18" fill="#34c759"/><rect x="173" y="330" width="74" height="74" rx="18" fill="#34c759"/><rect x="264" y="330" width="74" height="74" rx="18" fill="#34c759"/><rect x="355" y="330" width="74" height="74" rx="18" fill="#bf5af2"/></svg>`
+        );
+
+        if (pngIcon) {
+          const fav = document.createElement('link');
+          fav.rel = 'icon';
+          fav.type = 'image/png';
+          fav.sizes = '512x512';
+          fav.href = pngIcon;
+          document.head.appendChild(fav);
+
+          const apple = document.createElement('link');
+          apple.rel = 'apple-touch-icon';
+          apple.href = pngIcon;
+          document.head.appendChild(apple);
+        }
+
+        const icons = pngIcon
+          ? [{ src: pngIcon, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }]
+          : [{ src: svgIcon, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }];
+
+        const manifest = {
+          name: 'ЕГЭ Трекер',
+          short_name: 'ЕГЭ Трекер',
+          start_url: window.location.href,
+          display: 'standalone',
+          background_color: '#000000',
+          theme_color: '#000000',
+          icons
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = URL.createObjectURL(blob);
+        document.head.appendChild(link);
+      } catch (e) {}
+    })();
+
+    // =========================================================================
+    // DATE & TIME UTILITIES
+    // =========================================================================
+    function toISODate(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function getTodayISO() {
+      return toISODate(new Date());
+    }
+
+    function getTodayDayIndex() {
+      return (new Date().getDay() + 6) % 7; // 0=Пн ... 6=Вс
+    }
+
+    function unixSecondsNow() {
+      return Date.now() / 1000;
+    }
+
+    function formatShortDateHeader(d) {
+      const w = DAY_SHORT[(d.getDay() + 6) % 7];
+      return `${w}, ${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
+    }
+
+    function formatDayMonthRu(iso) {
+      const [y, m, d] = String(iso || '').split('-').map(Number);
+      if (!y || !m || !d) return iso || '';
+      return `${d} ${MONTHS_GEN[m - 1]}`;
+    }
+
+    function formatFullDateRu(iso) {
+      const [y, m, d] = String(iso || '').split('-').map(Number);
+      if (!y || !m || !d) return iso || '';
+      const dt = new Date(y, m - 1, d);
+      const dayName = DAY_FULL[(dt.getDay() + 6) % 7];
+      return `${d} ${MONTHS_GEN[m - 1]} ${y} • ${dayName}`;
+    }
+
+    function calcLessonsRemaining(examDateStr, lessonsPerWeek) {
+      const now = new Date(getTodayISO() + 'T00:00:00');
+      const target = new Date(String(examDateStr || '') + 'T00:00:00');
+      const diffMs = target - now;
+      if (isNaN(diffMs) || diffMs <= 0) return { days: 0, lessons: 0 };
+      const days = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+      const lessons = Math.max(1, Math.floor((days / 7) * lessonsPerWeek));
+      return { days, lessons };
+    }
+
+    function getBlockElapsedSeconds(block) {
+      let sec = Number(block.timerAccumulatedSec) || 0;
+      if (block.timerStartedAt != null) {
+        // Support both Unix seconds (Swift standard) and legacy ms if ever encountered
+        const startedSec = block.timerStartedAt > 1e12 ? block.timerStartedAt / 1000 : block.timerStartedAt;
+        sec += Math.max(0, Math.floor(unixSecondsNow() - startedSec));
+      }
+      return sec;
+    }
+
+    function formatHHMMSS(totalSeconds) {
+      const s = Math.max(0, Math.floor(totalSeconds));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const sec = s % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+    }
+
+    function formatHumanDuration(totalSeconds) {
+      const s = Math.max(0, Math.floor(totalSeconds));
+      if (s === 0) return '0 мин';
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      if (h > 0 && m > 0) return `${h} ч ${m} м`;
+      if (h > 0) return `${h} ч`;
+      if (m > 0) return `${m} мин`;
+      return `${s} сек`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function makeUUID() {
+      if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+      return 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9);
+    }
+
+    // =========================================================================
+    // DEFAULT DATA & NORMALIZATION (100% SWIFT COMPATIBLE)
+    // =========================================================================
+    function createTasks(count) {
+      return Array.from({ length: count }, () => ({
+        id: makeUUID(),
+        status: 'empty',
+        isBonus: false,
+        updatedAt: 0
+      }));
+    }
+
+    function makeBlock(id, subject, description, count, hasTime = false, timeStart = '16:00', timeEnd = '17:00') {
+      return {
+        id,
+        subject,
+        hasTime,
+        timeStart,
+        timeEnd,
+        description,
+        tasks: createTasks(count),
+        timerAccumulatedSec: 0,
+        timerStartedAt: null,
+        timerUpdatedAt: 0
+      };
+    }
+
+    function getDefaultAppData() {
+      return {
+        updatedAt: 0,
+        resetAt: 0,
+        theme: 'dark',
+        lastActiveDateISO: getTodayISO(),
+        customSubjects: {},
+        defaultNorms: { russian: 10, info: 8 },
+        exams: { russian: '2027-06-04', math: '2027-06-07', info: '2027-06-18' },
+        notifications: {
+          tutor30: true,
+          tutor15: true,
+          prep10: true,
+          eveningEnabled: true,
+          eveningTime: '20:00'
+        },
+        baseStreak: 0,
+        bestStreak: 0,
+        historicalSoloSeconds: 0,
+        historicalSolved: { russian: 0, info: 0 },
+        dayLogs: {},
+        todayNotes: {},
+        todayNotesUpdatedAt: {},
+        deletedTaskIds: {},
+        mocksExpanded: false,
+        mockGoals: { russian: 85, math: 80, info: 85 },
+        mockExams: [],
+        schedule: [
+          { id: 's_mon', day: 0, type: 'school', title: 'Школа', time: '08:00–14:10', note: 'Дома к 15:00, отдых 15:00–15:30', tempTime: null },
+          { id: 's_tue', day: 1, type: 'school', title: 'Школа', time: '08:00–14:10', note: 'Дома к 15:00, отдых 15:00–15:30', tempTime: null },
+          { id: 't_phys', day: 1, type: 'tutor', title: 'Репетитор: Физика', time: '16:30–17:30', note: 'Для вуза', tempTime: null },
+          { id: 'd_tue', day: 1, type: 'driving', title: 'Автошкола', time: '17:30–19:00', note: '', tempTime: null },
+
+          { id: 's_wed', day: 2, type: 'school', title: 'Школа', time: '08:00–14:10', note: 'Дома к 15:00, отдых 15:00–15:30', tempTime: null },
+          { id: 't_rus1', day: 2, type: 'tutor', title: 'Репетитор: Русский', time: '17:00–18:00', note: 'ЕГЭ', tempTime: null },
+
+          { id: 's_thu', day: 3, type: 'school', title: 'Школа', time: '08:00–14:10', note: 'Дома к 15:00, отдых 15:00–15:30', tempTime: null },
+          { id: 't_eng', day: 3, type: 'tutor', title: 'Репетитор: Английский', time: '16:30–17:30', note: '', tempTime: null },
+          { id: 'd_thu', day: 3, type: 'driving', title: 'Автошкола', time: '17:30–19:00', note: '', tempTime: null },
+          { id: 't_inf1', day: 3, type: 'tutor', title: 'Репетитор: Информатика', time: '20:00–21:30', note: 'ЕГЭ', tempTime: null },
+
+          { id: 's_fri', day: 4, type: 'school', title: 'Школа', time: '08:00–13:00', note: 'Дома в 14:00', tempTime: null },
+          { id: 'd_fri', day: 4, type: 'driving', title: 'Автошкола', time: '17:30–19:00', note: '', tempTime: null },
+
+          { id: 't_rus2', day: 6, type: 'tutor', title: 'Репетитор: Русский', time: '13:00–14:00', note: 'ЕГЭ', tempTime: null }
+        ],
+        studyBlocks: {
+          '0': [
+            makeBlock('b_mon_1', 'russian', 'Самостоятельная практика + повторение прошлых тем', 10),
+            makeBlock('b_mon_2', 'info', 'Самостоятельная практика по текущей теме', 8)
+          ],
+          '1': [
+            makeBlock('b_tue_1', 'russian', 'Самостоятельная практика + повторение прошлых тем', 10),
+            makeBlock('b_tue_2', 'info', 'Закрепление пройденных тем', 8)
+          ],
+          '2': [
+            makeBlock('b_wed_1', 'russian', 'Самостоятельная практика + повторение прошлых тем', 10),
+            makeBlock('b_wed_2', 'info', 'Самостоятельная практика по текущей теме', 8)
+          ],
+          '3': [
+            makeBlock('b_thu_1', 'russian', 'Самостоятельная практика + повторение прошлых тем', 10),
+            makeBlock('b_thu_2', 'info', 'Самостоятельная подготовка по текущим номерам', 8)
+          ],
+          '4': [],
+          '5': [],
+          '6': [
+            makeBlock('b_sun_1', 'russian', 'Самостоятельная практика + закрепление прошлых тем', 10),
+            makeBlock('b_sun_2', 'info', 'Самостоятельная подготовка по номерам', 8)
+          ]
+        }
+      };
+    }
+
+    // Normalize studyBlocks whether it came as JSON object {"0": [...]} or Swift flat array [0, [...], 1, [...]]
+    function normalizeAppData(raw) {
+      const def = getDefaultAppData();
+      if (!raw || typeof raw !== 'object') return def;
+      const merged = Object.assign({}, def, raw);
+      merged.defaultNorms = Object.assign({}, def.defaultNorms, raw.defaultNorms || {});
+      merged.exams = Object.assign({}, def.exams, raw.exams || {});
+      merged.notifications = Object.assign({}, def.notifications, raw.notifications || {});
+      merged.mockGoals = Object.assign({}, def.mockGoals, raw.mockGoals || {});
+      merged.historicalSolved = Object.assign({}, def.historicalSolved, raw.historicalSolved || {});
+      merged.customSubjects = raw.customSubjects || {};
+      merged.dayLogs = raw.dayLogs || {};
+      merged.todayNotes = raw.todayNotes || {};
+      merged.todayNotesUpdatedAt = raw.todayNotesUpdatedAt || {};
+      merged.deletedTaskIds = raw.deletedTaskIds || {};
+      merged.mockExams = Array.isArray(raw.mockExams) ? raw.mockExams : [];
+      merged.schedule = Array.isArray(raw.schedule) ? raw.schedule : def.schedule;
+
+      // Normalize studyBlocks to object with string keys "0".."6"
+      const normalizedBlocks = { '0': [], '1': [], '2': [], '3': [], '4': [], '5': [], '6': [] };
+      if (Array.isArray(raw.studyBlocks)) {
+        for (let i = 0; i < raw.studyBlocks.length; i += 2) {
+          const k = String(raw.studyBlocks[i]);
+          const val = raw.studyBlocks[i + 1];
+          if (Array.isArray(val)) normalizedBlocks[k] = val;
+        }
+      } else if (raw.studyBlocks && typeof raw.studyBlocks === 'object') {
+        for (let d = 0; d < 7; d++) {
+          const val = raw.studyBlocks[String(d)] ?? raw.studyBlocks[d];
+          normalizedBlocks[String(d)] = Array.isArray(val) ? val : [];
+        }
+      } else {
+        Object.assign(normalizedBlocks, def.studyBlocks);
+      }
+
+      // Normalize blocks fields
+      for (let d = 0; d < 7; d++) {
+        normalizedBlocks[String(d)] = normalizedBlocks[String(d)].map(b => ({
+          id: b.id || makeUUID(),
+          subject: b.subject || 'russian',
+          hasTime: Boolean(b.hasTime),
+          timeStart: b.timeStart || '16:00',
+          timeEnd: b.timeEnd || '17:00',
+          description: b.description || 'Самостоятельная практика',
+          tasks: Array.isArray(b.tasks) ? b.tasks.map(t => ({
+            id: t.id || makeUUID(),
+            status: t.status || 'empty',
+            isBonus: Boolean(t.isBonus),
+            updatedAt: Number(t.updatedAt) || 0
+          })) : [],
+          timerAccumulatedSec: Number(b.timerAccumulatedSec) || 0,
+          timerStartedAt: b.timerStartedAt != null ? Number(b.timerStartedAt) : null,
+          timerUpdatedAt: Number(b.timerUpdatedAt) || 0
+        }));
+      }
+      merged.studyBlocks = normalizedBlocks;
+      merged.updatedAt = Number(merged.updatedAt) || 0;
+      merged.resetAt = Number(merged.resetAt) || 0;
+      return merged;
+    }
+
+    function loadAppData() {
+      try {
+        const raw = localStorage.getItem(DATA_STORAGE_KEY);
+        if (!raw) return getDefaultAppData();
+        return normalizeAppData(JSON.parse(raw));
+      } catch (e) {
+        return getDefaultAppData();
+      }
+    }
+
+    function loadUIState() {
+      const now = new Date();
+      const def = {
+        activeTab: 'today',
+        selectedWeekDay: getTodayDayIndex(),
+        calendarViewYear: now.getFullYear(),
+        calendarViewMonth: now.getMonth()
+      };
+      try {
+        const raw = localStorage.getItem(UI_STORAGE_KEY);
+        return raw ? Object.assign(def, JSON.parse(raw)) : def;
+      } catch (e) {
+        return def;
+      }
+    }
+
+    let appData = loadAppData();
+    let ui = loadUIState();
+    let lastBonusAnim = { blockId: null, taskId: null, dir: null };
+    let toastTimeout = null;
+
+    function saveUIState() {
+      try { localStorage.setItem(UI_STORAGE_KEY, JSON.stringify(ui)); } catch (e) {}
+    }
+
+    function saveAppData(triggerCloudPush = true) {
+      if (triggerCloudPush) {
+        appData.updatedAt = unixSecondsNow();
+        try { localStorage.setItem(DIRTY_KEY, '1'); } catch (e) {}
+      }
+      try {
+        localStorage.setItem(DATA_STORAGE_KEY, JSON.stringify(appData));
+      } catch (e) {}
+      if (triggerCloudPush) {
+        scheduleCloudPush();
+      }
+    }
+
+    // =========================================================================
+    // CLOUD SYNC ENGINE (GITHUB SECRET GIST + CONFLICT-FREE OFFLINE MERGE)
+    // =========================================================================
+    const syncState = {
+      status: 'disconnected', // 'disconnected' | 'offline' | 'syncing' | 'synced' | 'error'
+      lastSyncText: 'Не подключено',
+      lastError: '',
+      pushTimer: null,
+      isBusy: false
+    };
+
+    function getGitHubToken() {
+      return (localStorage.getItem(TOKEN_STORAGE_KEY) || '').trim();
+    }
+
+    function getCachedGistId() {
+      return (localStorage.getItem(GIST_ID_STORAGE_KEY) || '').trim();
+    }
+
+    function getLastSyncedAt() {
+      return Number(localStorage.getItem(LAST_SYNCED_KEY) || 0);
+    }
+
+    function hasPendingLocalChanges() {
+      return localStorage.getItem(DIRTY_KEY) === '1';
+    }
+
+    function loadSyncBase() {
+      try {
+        const raw = localStorage.getItem(SYNC_BASE_KEY);
+        return raw ? JSON.parse(raw) : { blockSec: {} };
+      } catch (e) {
+        return { blockSec: {} };
+      }
+    }
+
+    function recordSyncCheckpoint(dataSnapshot) {
+      const blockSec = {};
+      for (let d = 0; d < 7; d++) {
+        (dataSnapshot.studyBlocks[String(d)] || []).forEach(b => {
+          blockSec[b.id] = Number(b.timerAccumulatedSec) || 0;
+        });
+      }
+      try {
+        localStorage.setItem(LAST_SYNCED_KEY, String(dataSnapshot.updatedAt || unixSecondsNow()));
+        localStorage.setItem(DIRTY_KEY, '0');
+        localStorage.setItem(SYNC_BASE_KEY, JSON.stringify({ blockSec }));
+      } catch (e) {}
+    }
+
+    // Smart deterministic merge when BOTH PC and iPhone were edited offline independently
+    function mergeAppData(local, remote, syncBase) {
+      const now = unixSecondsNow();
+
+      // 1. Respect explicit full reset if one device triggered Reset more recently
+      const localReset = Number(local.resetAt) || 0;
+      const remoteReset = Number(remote.resetAt) || 0;
+      if (remoteReset > localReset && remoteReset >= (local.updatedAt || 0)) {
+        return normalizeAppData(remote);
+      }
+      if (localReset > remoteReset && localReset >= (remote.updatedAt || 0)) {
+        return normalizeAppData(local);
+      }
+
+      const newer = (local.updatedAt || 0) >= (remote.updatedAt || 0) ? local : remote;
+      const older = newer === local ? remote : local;
+      const merged = normalizeAppData(JSON.parse(JSON.stringify(newer)));
+
+      // 2. Merge deletedTaskIds (prune entries older than 14 days)
+      const cutoff = now - 14 * 86400;
+      const mergedDeleted = {};
+      [older.deletedTaskIds || {}, newer.deletedTaskIds || {}].forEach(map => {
+        Object.entries(map).forEach(([id, ts]) => {
+          const t = Number(ts) || 0;
+          if (t > cutoff) mergedDeleted[id] = Math.max(mergedDeleted[id] || 0, t);
+        });
+      });
+      merged.deletedTaskIds = mergedDeleted;
+
+      // 3. Merge custom subjects (union)
+      merged.customSubjects = Object.assign({}, older.customSubjects || {}, newer.customSubjects || {});
+
+      // 4. Merge streaks & cumulative counters (never lose completed progress)
+      merged.bestStreak = Math.max(local.bestStreak || 0, remote.bestStreak || 0);
+      merged.historicalSoloSeconds = Math.max(local.historicalSoloSeconds || 0, remote.historicalSoloSeconds || 0);
+      const allHistSubjects = new Set([
+        ...Object.keys(local.historicalSolved || {}),
+        ...Object.keys(remote.historicalSolved || {})
+      ]);
+      merged.historicalSolved = {};
+      allHistSubjects.forEach(s => {
+        merged.historicalSolved[s] = Math.max(local.historicalSolved?.[s] || 0, remote.historicalSolved?.[s] || 0);
+      });
+
+      // 5. Merge dayLogs (union by ISO date; combine notes & keep max progress per date)
+      const allDates = new Set([...Object.keys(local.dayLogs || {}), ...Object.keys(remote.dayLogs || {})]);
+      merged.dayLogs = {};
+      const statusRank = { green: 3, yellow: 2, red: 1, pending: 0, none: 0 };
+      allDates.forEach(iso => {
+        const a = local.dayLogs?.[iso];
+        const b = remote.dayLogs?.[iso];
+        if (a && !b) merged.dayLogs[iso] = a;
+        else if (!a && b) merged.dayLogs[iso] = b;
+        else if (a && b) {
+          const solved = {};
+          new Set([...Object.keys(a.solvedBySubject || {}), ...Object.keys(b.solvedBySubject || {})]).forEach(k => {
+            solved[k] = Math.max(a.solvedBySubject?.[k] || 0, b.solvedBySubject?.[k] || 0);
+          });
+          merged.dayLogs[iso] = {
+            status: (statusRank[a.status] || 0) >= (statusRank[b.status] || 0) ? a.status : b.status,
+            soloSeconds: Math.max(a.soloSeconds || 0, b.soloSeconds || 0),
+            solvedBySubject: solved,
+            notes: Object.assign({}, older.dayLogs?.[iso]?.notes || {}, newer.dayLogs?.[iso]?.notes || {})
+          };
+        }
+      });
+
+      // 6. Merge todayNotes per subject using per-subject timestamps
+      const allNoteKeys = new Set([
+        ...Object.keys(local.todayNotes || {}),
+        ...Object.keys(remote.todayNotes || {}),
+        ...Object.keys(local.todayNotesUpdatedAt || {}),
+        ...Object.keys(remote.todayNotesUpdatedAt || {})
+      ]);
+      merged.todayNotes = {};
+      merged.todayNotesUpdatedAt = {};
+      allNoteKeys.forEach(subj => {
+        const lTs = Number(local.todayNotesUpdatedAt?.[subj]) || (local.todayNotes?.[subj] ? 1 : 0);
+        const rTs = Number(remote.todayNotesUpdatedAt?.[subj]) || (remote.todayNotes?.[subj] ? 1 : 0);
+        const winner = lTs >= rTs ? local : remote;
+        const winTs = Math.max(lTs, rTs);
+        if (winTs > 0) merged.todayNotesUpdatedAt[subj] = winTs;
+        if (winner.todayNotes?.[subj]) merged.todayNotes[subj] = winner.todayNotes[subj];
+      });
+
+      // 7. Merge mockExams (union by ID, sorted by date)
+      const mockById = new Map();
+      (older.mockExams || []).forEach(m => mockById.set(m.id, m));
+      (newer.mockExams || []).forEach(m => mockById.set(m.id, m));
+      merged.mockExams = Array.from(mockById.values()).sort((a, b) => (a.dateISO || '').localeCompare(b.dateISO || ''));
+
+      // 8. Merge studyBlocks & tasks per-task by updatedAt + delta stopwatch accumulation
+      const baseSecMap = (syncBase && syncBase.blockSec) ? syncBase.blockSec : {};
+      for (let d = 0; d < 7; d++) {
+        const key = String(d);
+        const newerBlocks = newer.studyBlocks[key] || [];
+        const olderBlocks = older.studyBlocks[key] || [];
+        const olderById = new Map(olderBlocks.map(b => [b.id, b]));
+        const newerById = new Map(newerBlocks.map(b => [b.id, b]));
+
+        const resultBlocks = newerBlocks.map(nb => {
+          const ob = olderById.get(nb.id);
+          if (!ob) return JSON.parse(JSON.stringify(nb));
+
+          const lb = (local.studyBlocks[key] || []).find(x => x.id === nb.id) || nb;
+          const rb = (remote.studyBlocks[key] || []).find(x => x.id === nb.id) || ob;
+
+          // Merge base tasks by index / id using per-task updatedAt
+          const nBase = nb.tasks.filter(t => !t.isBonus);
+          const oBase = ob.tasks.filter(t => !t.isBonus);
+          const oBaseById = new Map(oBase.map(t => [t.id, t]));
+
+          const mergedBase = nBase.map((nt, idx) => {
+            const ot = oBaseById.get(nt.id) || oBase[idx];
+            if (!ot) return { ...nt };
+            const nTs = Number(nt.updatedAt) || (nt.status !== 'empty' ? 1 : 0);
+            const oTs = Number(ot.updatedAt) || (ot.status !== 'empty' ? 1 : 0);
+            if (oTs > nTs) return { ...nt, status: ot.status, updatedAt: oTs };
+            return { ...nt, updatedAt: nTs };
+          });
+
+          // Merge bonus tasks (union by id, respecting deletedTaskIds)
+          const bonusMap = new Map();
+          [...ob.tasks.filter(t => t.isBonus), ...nb.tasks.filter(t => t.isBonus)].forEach(bt => {
+            if (!mergedDeleted[bt.id]) {
+              bonusMap.set(bt.id, { ...bt });
+            }
+          });
+
+          // Merge stopwatch accurately
+          const lSec = Number(lb.timerAccumulatedSec) || 0;
+          const rSec = Number(rb.timerAccumulatedSec) || 0;
+          const baseSec = Number(baseSecMap[nb.id]) || 0;
+          const lTimerTs = Number(lb.timerUpdatedAt) || 0;
+          const rTimerTs = Number(rb.timerUpdatedAt) || 0;
+
+          let mergedSec = Math.max(lSec, rSec);
+          if (lSec === 0 && lTimerTs > rTimerTs && lTimerTs > 0) {
+            mergedSec = 0; // explicit reset on local
+          } else if (rSec === 0 && rTimerTs > lTimerTs && rTimerTs > 0) {
+            mergedSec = 0; // explicit reset on remote
+          } else if (lSec > baseSec && rSec > baseSec && baseSec >= 0) {
+            // Both devices accumulated offline timer sessions -> add both deltas!
+            mergedSec = baseSec + (lSec - baseSec) + (rSec - baseSec);
+          }
+
+          let mergedStartedAt = null;
+          if (lb.timerStartedAt != null && rb.timerStartedAt != null) {
+            mergedStartedAt = Math.min(lb.timerStartedAt, rb.timerStartedAt);
+          } else if (lTimerTs >= rTimerTs) {
+            mergedStartedAt = lb.timerStartedAt ?? null;
+          } else {
+            mergedStartedAt = rb.timerStartedAt ?? null;
+          }
+
+          return {
+            ...nb,
+            tasks: [...mergedBase, ...Array.from(bonusMap.values())],
+            timerAccumulatedSec: mergedSec,
+            timerStartedAt: mergedStartedAt,
+            timerUpdatedAt: Math.max(lTimerTs, rTimerTs)
+          };
+        });
+
+        // Also keep any brand-new block created offline on the older device if not in newer
+        olderBlocks.forEach(ob => {
+          if (!newerById.has(ob.id) && !mergedDeleted[ob.id]) {
+            const hasActivity = ob.tasks.some(t => t.status !== 'empty') || ob.timerAccumulatedSec > 0;
+            if (hasActivity) resultBlocks.push(JSON.parse(JSON.stringify(ob)));
+          }
+        });
+
+        merged.studyBlocks[key] = resultBlocks;
+      }
+
+      merged.updatedAt = now;
+      merged.resetAt = Math.max(localReset, remoteReset);
+      return merged;
+    }
+
+    function setSyncUIStatus(status, subtitle, errorMsg = '') {
+      syncState.status = status;
+      syncState.lastSyncText = subtitle;
+      syncState.lastError = errorMsg;
+      updateSyncIndicators();
+    }
+
+    function updateSyncIndicators() {
+      const dotColors = {
+        disconnected: 'bg-zinc-500',
+        offline: 'bg-amber-400',
+        syncing: 'bg-blue-400 pulse-dot',
+        synced: 'bg-emerald-400',
+        error: 'bg-red-500'
+      };
+      const dotClass = dotColors[syncState.status] || 'bg-zinc-500';
+
+      const sDot = document.getElementById('syncStatusDot');
+      const sSub = document.getElementById('syncStatusSubtitle');
+      const mDot = document.getElementById('mobileSyncDot');
+      const mTxt = document.getElementById('mobileSyncText');
+
+      if (sDot) sDot.className = `w-2 h-2 rounded-full ${dotClass}`;
+      if (sSub) sSub.textContent = syncState.lastSyncText;
+      if (mDot) mDot.className = `w-2 h-2 rounded-full ${dotClass}`;
+      if (mTxt) {
+        mTxt.textContent = syncState.status === 'synced' ? 'Синхро ✓'
+          : syncState.status === 'syncing' ? 'Синхро…'
+          : syncState.status === 'offline' ? 'Офлайн'
+          : syncState.status === 'error' ? 'Ошибка'
+          : 'Облако';
+      }
+
+      // If settings tab is open, update inline status label
+      const settingsSyncBadge = document.getElementById('settingsSyncBadge');
+      if (settingsSyncBadge) {
+        settingsSyncBadge.textContent = syncState.lastSyncText;
+      }
+    }
+
+    function formatClockNow() {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+    }
+
+    async function ghRequest(path, options = {}) {
+      const token = getGitHubToken();
+      if (!token) throw new Error('Нет GitHub токена');
+      const res = await fetch(`https://api.github.com${path}`, {
+        ...options,
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Accept': 'application/vnd.github+json',
+          'Content-Type': 'application/json',
+          ...(options.headers || {})
+        }
+      });
+      if (!res.ok) {
+        if (res.status === 401) throw new Error('Неверный токен (401)');
+        if (res.status === 403) throw new Error('Нет прав gist у токена (403)');
+        if (res.status === 404) throw new Error('Gist не найден (404)');
+        throw new Error(`Ошибка GitHub (${res.status})`);
+      }
+      return res.json();
+    }
+
+    async function findOrCreateSyncGist() {
+      let gistId = getCachedGistId();
+      if (gistId) {
+        try {
+          const gist = await ghRequest(`/gists/${gistId}`, { cache: 'no-store' });
+          if (gist && gist.files && gist.files[SYNC_FILENAME]) {
+            return { gistId: gist.id, remoteContent: gist.files[SYNC_FILENAME].content };
+          }
+        } catch (e) {
+          // If 404, clear cached id and search again
+          if (String(e.message).includes('404')) {
+            localStorage.removeItem(GIST_ID_STORAGE_KEY);
+            gistId = '';
+          } else {
+            throw e;
+          }
+        }
+      }
+
+      // Search existing gists for ege_tracker_sync.json
+      const gists = await ghRequest('/gists?per_page=100', { cache: 'no-store' });
+      const found = Array.isArray(gists)
+        ? gists.find(g => g.files && g.files[SYNC_FILENAME])
+        : null;
+
+      if (found) {
+        localStorage.setItem(GIST_ID_STORAGE_KEY, found.id);
+        const fullGist = await ghRequest(`/gists/${found.id}`, { cache: 'no-store' });
+        return { gistId: fullGist.id, remoteContent: fullGist.files[SYNC_FILENAME].content };
+      }
+
+      // Create new secret Gist
+      if (appData.updatedAt === 0) appData.updatedAt = unixSecondsNow();
+      const created = await ghRequest('/gists', {
+        method: 'POST',
+        body: JSON.stringify({
+          description: 'ЕГЭ Трекер — облачная синхронизация (ПК + iPhone)',
+          public: false,
+          files: {
+            [SYNC_FILENAME]: {
+              content: JSON.stringify(appData, null, 2)
+            }
+          }
+        })
+      });
+      localStorage.setItem(GIST_ID_STORAGE_KEY, created.id);
+      return { gistId: created.id, remoteContent: null, justCreated: true };
+    }
+
+    async function pushCurrentDataToGist(gistId) {
+      await ghRequest(`/gists/${gistId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          files: {
+            [SYNC_FILENAME]: {
+              content: JSON.stringify(appData, null, 2)
+            }
+          }
+        })
+      });
+    }
+
+    function scheduleCloudPush() {
+      if (!getGitHubToken()) return;
+      if (!navigator.onLine) {
+        setSyncUIStatus('offline', 'Офлайн • ждёт сеть');
+        return;
+      }
+      if (syncState.pushTimer) clearTimeout(syncState.pushTimer);
+      setSyncUIStatus('syncing', 'Сохранение в облако…');
+      syncState.pushTimer = setTimeout(() => {
+        syncState.pushTimer = null;
+        syncNow('push');
+      }, 1100);
+    }
+
+    async function syncNow(mode = 'auto', showNotification = false) {
+      if (!getGitHubToken()) {
+        setSyncUIStatus('disconnected', 'Не подключено');
+        return;
+      }
+      if (!navigator.onLine) {
+        setSyncUIStatus('offline', 'Офлайн • сохранено локально');
+        if (showNotification) showToast('Нет интернета', 'Изменения сохранены локально и синхронизируются автоматически при появлении сети.');
+        return;
+      }
+      if (syncState.isBusy) return;
+      syncState.isBusy = true;
+      setSyncUIStatus('syncing', 'Синхронизация…');
+
+      try {
+        const { gistId, remoteContent, justCreated } = await findOrCreateSyncGist();
+
+        if (justCreated) {
+          saveAppData(false);
+          recordSyncCheckpoint(appData);
+          setSyncUIStatus('synced', `Создано • ${formatClockNow()}`);
+          if (showNotification) showToast('Облако подключено', 'Создан секретный файл синхронизации на GitHub.');
+          syncState.isBusy = false;
+          return;
+        }
+
+        let remoteData = null;
+        if (remoteContent) {
+          try { remoteData = normalizeAppData(JSON.parse(remoteContent)); } catch (e) {}
+        }
+
+        const localTs = Number(appData.updatedAt) || 0;
+        const remoteTs = remoteData ? (Number(remoteData.updatedAt) || 0) : 0;
+        const lastSyncedAt = getLastSyncedAt();
+        const isDirty = hasPendingLocalChanges();
+
+        if (!remoteData) {
+          await pushCurrentDataToGist(gistId);
+          recordSyncCheckpoint(appData);
+          setSyncUIStatus('synced', `Отправлено • ${formatClockNow()}`);
+          syncState.isBusy = false;
+          return;
+        }
+
+        const remoteChangedSinceSync = remoteTs > lastSyncedAt + 0.5;
+        const localChangedSinceSync = isDirty || (localTs > lastSyncedAt + 0.5 && localTs > 0);
+
+        if (localTs === 0 && remoteTs > 0) {
+          // Brand-new PC connecting to existing iPhone data -> clean pull
+          appData = remoteData;
+          saveAppData(false);
+          recordSyncCheckpoint(appData);
+          applyTheme();
+          renderApp(false);
+          setSyncUIStatus('synced', `Загружено • ${formatClockNow()}`);
+          if (showNotification) showToast('Данные загружены', 'Подтянута актуальная версия из облака.');
+        } else if (remoteChangedSinceSync && localChangedSinceSync) {
+          // BOTH devices edited offline independently -> smart conflict-free merge!
+          appData = mergeAppData(appData, remoteData, loadSyncBase());
+          saveAppData(false);
+          await pushCurrentDataToGist(gistId);
+          recordSyncCheckpoint(appData);
+          applyTheme();
+          renderApp(false);
+          setSyncUIStatus('synced', `Объединено • ${formatClockNow()}`);
+          if (showNotification) showToast('Офлайн-данные объединены', 'Прогресс с ПК и телефона успешно объединён без потерь!');
+        } else if (remoteTs > localTs + 0.5 && !isDirty) {
+          // Only remote changed -> pull
+          appData = remoteData;
+          saveAppData(false);
+          recordSyncCheckpoint(appData);
+          applyTheme();
+          renderApp(false);
+          setSyncUIStatus('synced', `Обновлено • ${formatClockNow()}`);
+          if (showNotification) showToast('Данные обновлены', 'Подгружена свежая версия с iPhone / облака.');
+        } else if (localChangedSinceSync || mode === 'push' || localTs > remoteTs + 0.5) {
+          // Only local changed -> push
+          await pushCurrentDataToGist(gistId);
+          recordSyncCheckpoint(appData);
+          setSyncUIStatus('synced', `Сохранено • ${formatClockNow()}`);
+          if (showNotification) showToast('Синхронизировано', 'Твои данные отправлены в облако.');
+        } else {
+          recordSyncCheckpoint(appData);
+          setSyncUIStatus('synced', `Актуально • ${formatClockNow()}`);
+          if (showNotification) showToast('Всё актуально', 'Данные на ПК и в облаке совпадают.');
+        }
+      } catch (err) {
+        if (!navigator.onLine) {
+          setSyncUIStatus('offline', 'Офлайн • ждёт сеть');
+        } else {
+          setSyncUIStatus('error', err.message || 'Ошибка синхронизации', err.message || '');
+          if (showNotification) showToast('Ошибка синхронизации', err.message || 'Проверь токен и интернет.');
+        }
+      } finally {
+        syncState.isBusy = false;
+      }
+    }
+
+    function onSyncPillClick() {
+      if (!getGitHubToken()) {
+        switchTab('settings');
+        showToast('Подключи синхронизацию', 'Вставь GitHub токен в разделе «Облачная синхронизация».');
+      } else {
+        syncNow('auto', true);
+      }
+    }
+
+    function saveGitHubTokenFromSettings() {
+      const input = document.getElementById('githubTokenInput');
+      const token = (input?.value || '').trim();
+      if (!token) {
+        showToast('Пустой токен', 'Вставь скопированный токен с GitHub.');
+        return;
+      }
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+      localStorage.removeItem(GIST_ID_STORAGE_KEY);
+      localStorage.removeItem(LAST_SYNCED_KEY);
+      renderApp(false);
+      syncNow('auto', true);
+    }
+
+    function disconnectGitHubSync() {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      localStorage.removeItem(GIST_ID_STORAGE_KEY);
+      localStorage.removeItem(LAST_SYNCED_KEY);
+      localStorage.removeItem(SYNC_BASE_KEY);
+      if (syncState.pushTimer) clearTimeout(syncState.pushTimer);
+      setSyncUIStatus('disconnected', 'Не подключено');
+      renderApp(false);
+      showToast('Синхронизация отключена', 'Токен удалён с этого ПК. Локальные данные остались.');
+    }
+
+    // Auto-sync immediately when internet returns after offline session
+    window.addEventListener('online', () => {
+      if (getGitHubToken()) {
+        setSyncUIStatus('syncing', 'Сеть вернулась…');
+        setTimeout(() => syncNow('auto', false), 700);
+      }
+    });
+
+    window.addEventListener('offline', () => {
+      if (getGitHubToken()) {
+        setSyncUIStatus('offline', 'Офлайн • сохранено локально');
+      }
+    });
+
+    // Periodic background pull every 15s when page is visible and online
+    setInterval(() => {
+      if (navigator.onLine && document.visibilityState === 'visible' && getGitHubToken() && !syncState.pushTimer && !syncState.isBusy) {
+        syncNow('auto', false);
+      }
+    }, 15000);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        checkDayRollover();
+        if (getGitHubToken() && !syncState.pushTimer) {
+          syncNow('auto', false);
+        }
+      }
+    });
+
+    // =========================================================================
+    // DAY ROLLOVER LOGIC (MATCHES SWIFT)
+    // =========================================================================
+    function checkDayRollover() {
+      const todayISO = getTodayISO();
+      if (appData.lastActiveDateISO === todayISO) return;
+
+      const prevDate = new Date(appData.lastActiveDateISO + 'T00:00:00');
+      if (!isNaN(prevDate.getTime())) {
+        const prevWeekday = (prevDate.getDay() + 6) % 7;
+        const prevBlocks = appData.studyBlocks[String(prevWeekday)] || [];
+
+        if (prevBlocks.length > 0) {
+          const status = getDayStatus(prevWeekday);
+          const prevStats = getStatsForDay(prevWeekday);
+          const prevSoloSec = prevBlocks.reduce((sum, b) => sum + getBlockElapsedSeconds(b), 0);
+          const finalStatus = (status === 'green' || status === 'yellow') ? status : 'red';
+
+          appData.dayLogs[appData.lastActiveDateISO] = {
+            status: finalStatus,
+            soloSeconds: prevSoloSec,
+            solvedBySubject: prevStats.doneBySubject,
+            notes: Object.assign({}, appData.todayNotes || {})
+          };
+
+          if (finalStatus === 'green' || finalStatus === 'yellow') {
+            appData.baseStreak += 1;
+            if (appData.baseStreak > appData.bestStreak) appData.bestStreak = appData.baseStreak;
+          } else {
+            appData.baseStreak = 0;
+          }
+
+          appData.historicalSoloSeconds += prevSoloSec;
+          Object.entries(prevStats.doneBySubject).forEach(([subj, cnt]) => {
+            appData.historicalSolved[subj] = (appData.historicalSolved[subj] || 0) + cnt;
+          });
+
+          appData.studyBlocks[String(prevWeekday)] = prevBlocks.map(b => {
+            let resetTasks = b.tasks
+              .filter(t => !t.isBonus)
+              .map(t => ({ id: t.id, status: 'empty', isBonus: false }));
+            if (resetTasks.length === 0) {
+              resetTasks = createTasks(appData.defaultNorms[b.subject] || 8);
+            }
+            return {
+              ...b,
+              tasks: resetTasks,
+              timerAccumulatedSec: 0,
+              timerStartedAt: null
+            };
+          });
+        }
+      }
+
+      appData.todayNotes = {};
+      appData.lastActiveDateISO = todayISO;
+      saveAppData(true);
+    }
+
+    // =========================================================================
+    // SUBJECT METADATA & STATS
+    // =========================================================================
+    function getSubjectMeta(key) {
+      if (key === 'russian') return { name: 'Русский язык', short: 'Русский', color: '#0a84ff', badgeBg: 'rgba(10, 132, 255, 0.16)' };
+      if (key === 'info') return { name: 'Информатика', short: 'Информатика', color: '#bf5af2', badgeBg: 'rgba(191, 90, 242, 0.16)' };
+      if (key === 'math') return { name: 'Математика (профиль)', short: 'Проф. мат', color: '#ff9f0a', badgeBg: 'rgba(255, 159, 10, 0.16)' };
+      const custom = appData.customSubjects?.[key];
+      if (custom) {
+        const hex = '#' + String(custom.hexColor || '64D2FF').replace('#', '');
+        return {
+          name: custom.name || key,
+          short: custom.shortName || custom.name || key,
+          color: hex,
+          badgeBg: hex + '29'
+        };
+      }
+      return { name: key, short: key, color: '#64d2ff', badgeBg: 'rgba(100, 210, 255, 0.16)' };
+    }
+
+    function getStatsForDay(dayIdx) {
+      const blocks = appData.studyBlocks[String(dayIdx)] || [];
+      let baseTotal = 0, baseDone = 0, bonusDone = 0, failed = 0, excused = 0, empty = 0;
+      let rusRemaining = 0, infRemaining = 0;
+      const doneBySubject = {};
+
+      blocks.forEach(b => {
+        b.tasks.forEach(t => {
+          if (t.isBonus) {
+            if (t.status === 'done') {
+              bonusDone++;
+              doneBySubject[b.subject] = (doneBySubject[b.subject] || 0) + 1;
+            }
+            return;
+          }
+          baseTotal++;
+          if (t.status === 'done') {
+            baseDone++;
+            doneBySubject[b.subject] = (doneBySubject[b.subject] || 0) + 1;
+          } else if (t.status === 'failed') {
+            failed++;
+          } else if (t.status === 'excused') {
+            excused++;
+          } else {
+            empty++;
+            if (b.subject === 'russian') rusRemaining++;
+            else if (b.subject === 'info') infRemaining++;
+          }
+        });
+      });
+
+      const totalDone = baseDone + bonusDone;
+      const progressPct = baseTotal > 0 ? Math.min(100, Math.round((baseDone / baseTotal) * 100)) : 0;
+      return { baseTotal, baseDone, bonusDone, totalDone, failed, excused, empty, rusRemaining, infRemaining, doneBySubject, progressPct };
+    }
+
+    function getTodayStats() {
+      return getStatsForDay(getTodayDayIndex());
+    }
+
+    function getDayStatus(dayIdx) {
+      const s = getStatsForDay(dayIdx);
+      if (s.baseTotal === 0) return 'none';
+      if (s.failed > 0) return 'red';
+      if (s.empty === 0 && s.excused === 0 && s.baseDone > 0) return 'green';
+      if (s.empty === 0 && s.excused > 0) return 'yellow';
+      return 'pending';
+    }
+
+    function getTodayDayStatus() {
+      return getDayStatus(getTodayDayIndex());
+    }
+
+    function getCurrentStreak() {
+      const st = getTodayDayStatus();
+      if (st === 'red') return 0;
+      if (st === 'green' || st === 'yellow') return appData.baseStreak + 1;
+      return appData.baseStreak;
+    }
+
+    function getBestStreak() {
+      return Math.max(appData.bestStreak || 0, getCurrentStreak());
+    }
+
+    function getTodaySoloSeconds() {
+      const blocks = appData.studyBlocks[String(getTodayDayIndex())] || [];
+      return blocks.reduce((sum, b) => sum + getBlockElapsedSeconds(b), 0);
+    }
+
+    // =========================================================================
+    // TOAST & MODAL HELPERS
+    // =========================================================================
+    function showToast(title, body) {
+      document.getElementById('toastTitle').textContent = title;
+      document.getElementById('toastBody').textContent = body;
+      const el = document.getElementById('toastBanner');
+      el.classList.add('show');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => el.classList.remove('show'), 4200);
+    }
+
+    function hideToast() {
+      document.getElementById('toastBanner').classList.remove('show');
+      if (toastTimeout) clearTimeout(toastTimeout);
+    }
+
+    function openModal(html) {
+      document.getElementById('modalContent').innerHTML = html;
+      document.getElementById('modalBackdrop').classList.add('open');
+    }
+
+    function closeModal() {
+      document.getElementById('modalBackdrop').classList.remove('open');
+    }
+
+    function handleModalBackdrop(e) {
+      if (e.target.id === 'modalBackdrop') closeModal();
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeModal();
+    });
+
+    // =========================================================================
+    // SQUARE INTERACTIONS & STOPWATCH
+    // =========================================================================
+    const STATUS_CYCLE = { empty: 'done', done: 'failed', failed: 'excused', excused: 'empty' };
+
+    function onSquareTap(dayIdx, blockId, taskId) {
+      const blocks = appData.studyBlocks[String(dayIdx)] || [];
+      const block = blocks.find(b => b.id === blockId);
+      if (!block) return;
+      const taskIdx = block.tasks.findIndex(t => t.id === taskId);
+      if (taskIdx === -1) return;
+      const task = block.tasks[taskIdx];
+      const now = unixSecondsNow();
+
+      if (task.isBonus) {
+        const removeBonus = () => {
+          block.tasks = block.tasks.filter(t => t.id !== taskId);
+          if (!appData.deletedTaskIds) appData.deletedTaskIds = {};
+          appData.deletedTaskIds[taskId] = now;
+          lastBonusAnim = { blockId, taskId: null, dir: 'left' };
+          saveAppData(true);
+          renderApp(false);
+        };
+        const el = document.querySelector(`[data-task-id="${taskId}"]`);
+        if (el) {
+          el.classList.add('bonus-exit');
+          setTimeout(removeBonus, 165);
+        } else {
+          removeBonus();
+        }
+        return;
+      }
+
+      task.status = STATUS_CYCLE[task.status] || 'empty';
+      task.updatedAt = now;
+      lastBonusAnim = { blockId: null, taskId: null, dir: null };
+      const cur = getCurrentStreak();
+      if (cur > appData.bestStreak) appData.bestStreak = cur;
+      saveAppData(true);
+      renderApp(false);
+    }
+
+    function addBonusTask(dayIdx, blockId) {
+      const block = (appData.studyBlocks[String(dayIdx)] || []).find(b => b.id === blockId);
+      if (!block) return;
+      const newId = makeUUID();
+      block.tasks.push({ id: newId, status: 'done', isBonus: true, updatedAt: unixSecondsNow() });
+      lastBonusAnim = { blockId, taskId: newId, dir: 'right' };
+      saveAppData(true);
+      renderApp(false);
+    }
+
+    function solveAllInBlock(dayIdx, blockId) {
+      const block = (appData.studyBlocks[String(dayIdx)] || []).find(b => b.id === blockId);
+      if (!block) return;
+      const baseTasks = block.tasks.filter(t => !t.isBonus);
+      const allDone = baseTasks.length > 0 && baseTasks.every(t => t.status === 'done');
+      const nextStatus = allDone ? 'empty' : 'done';
+      const now = unixSecondsNow();
+      baseTasks.forEach(t => { t.status = nextStatus; t.updatedAt = now; });
+      lastBonusAnim = { blockId: null, taskId: null, dir: null };
+      const cur = getCurrentStreak();
+      if (cur > appData.bestStreak) appData.bestStreak = cur;
+      saveAppData(true);
+      renderApp(false);
+    }
+
+    function toggleStopwatch(dayIdx, blockId) {
+      const block = (appData.studyBlocks[String(dayIdx)] || []).find(b => b.id === blockId);
+      if (!block) return;
+      const now = unixSecondsNow();
+      if (block.timerStartedAt != null) {
+        block.timerAccumulatedSec = getBlockElapsedSeconds(block);
+        block.timerStartedAt = null;
+      } else {
+        block.timerStartedAt = now;
+      }
+      block.timerUpdatedAt = now;
+      saveAppData(true);
+      renderApp(false);
+    }
+
+    function resetStopwatch(dayIdx, blockId) {
+      const block = (appData.studyBlocks[String(dayIdx)] || []).find(b => b.id === blockId);
+      if (!block) return;
+      block.timerAccumulatedSec = 0;
+      block.timerStartedAt = null;
+      block.timerUpdatedAt = unixSecondsNow();
+      saveAppData(true);
+      renderApp(false);
+    }
+
+    function addBonusTask(dayIdx, blockId) {
+      const block = (appData.studyBlocks[String(dayIdx)] || []).find(b => b.id === blockId);
+      if (!block) return;
+      const newId = makeUUID();
+      block.tasks.push({ id: newId, status: 'done', isBonus: true });
+      lastBonusAnim = { blockId, taskId: newId, dir: 'right' };
+      saveAppData(true);
+      renderApp(false);
+    }
+
+    function solveAllInBlock(dayIdx, blockId) {
+      const block = (appData.studyBlocks[String(dayIdx)] || []).find(b => b.id === blockId);
+      if (!block) return;
+      const baseTasks = block.tasks.filter(t => !t.isBonus);
+      const allDone = baseTasks.length > 0 && baseTasks.every(t => t.status === 'done');
+      const nextStatus = allDone ? 'empty' : 'done';
+      baseTasks.forEach(t => { t.status = nextStatus; });
+      lastBonusAnim = { blockId: null, taskId: null, dir: null };
+      const cur = getCurrentStreak();
+      if (cur > appData.bestStreak) appData.bestStreak = cur;
+      saveAppData(true);
+      renderApp(false);
+    }
+
+    function toggleStopwatch(dayIdx, blockId) {
+      const block = (appData.studyBlocks[String(dayIdx)] || []).find(b => b.id === blockId);
+      if (!block) return;
+      if (block.timerStartedAt != null) {
+        block.timerAccumulatedSec = getBlockElapsedSeconds(block);
+        block.timerStartedAt = null;
+      } else {
+        block.timerStartedAt = unixSecondsNow();
+      }
+      saveAppData(true);
+      renderApp(false);
+    }
+
+    function resetStopwatch(dayIdx, blockId) {
+      const block = (appData.studyBlocks[String(dayIdx)] || []).find(b => b.id === blockId);
+      if (!block) return;
+      block.timerAccumulatedSec = 0;
+      block.timerStartedAt = null;
+      saveAppData(true);
+      renderApp(false);
+    }
+
+    // Live 1-second stopwatch DOM ticker
+    setInterval(() => {
+      const todayIdx = getTodayDayIndex();
+      const blocks = appData.studyBlocks[String(todayIdx)] || [];
+      let anyRunning = false;
+      blocks.forEach(b => {
+        if (b.timerStartedAt != null) {
+          anyRunning = true;
+          const el = document.getElementById(`sw_${b.id}`);
+          if (el) el.textContent = formatHHMMSS(getBlockElapsedSeconds(b));
+        }
+      });
+      if (anyRunning) {
+        const todaySec = getTodaySoloSeconds();
+        const totalSec = (appData.historicalSoloSeconds || 0) + todaySec;
+        const elTodayQuick = document.getElementById('todayQuickSoloLabel');
+        const elToday = document.getElementById('soloTodayLabel');
+        const elTotal = document.getElementById('soloTotalLabel');
+        if (elTodayQuick) elTodayQuick.textContent = formatHumanDuration(todaySec);
+        if (elToday) elToday.textContent = formatHumanDuration(todaySec);
+        if (elTotal) elTotal.textContent = formatHumanDuration(totalSec);
+      }
+    }, 1000);
+
+    // =========================================================================
+    // NOTES, SCHEDULE EDITOR, BLOCKS CRUD, MOCK EXAMS
+    // =========================================================================
+    function openBlockNoteModal(subjectKey) {
+      const meta = getSubjectMeta(subjectKey);
+      const currentNote = (appData.todayNotes && appData.todayNotes[subjectKey]) || '';
+      openModal(`
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold" style="background: ${meta.badgeBg}; color: ${meta.color}">${escapeHtml(meta.short)}</span>
+            <span class="text-xs" style="color: var(--text-secondary)">Заметка за сегодня</span>
+          </div>
+          <button onclick="closeModal()" class="text-sm opacity-60 hover:opacity-100">✕</button>
+        </div>
+        <h3 class="text-lg font-bold mb-1">Что повторить или спросить?</h3>
+        <p class="text-xs mb-3" style="color: var(--text-secondary)">Заметка появится в календаре «Прогресса» под значком пера.</p>
+        <textarea id="blockNoteInput" rows="4" placeholder="Например: Затупил на 15 номере, спросить у репетитора..." class="ios-input resize-none mb-4">${escapeHtml(currentNote)}</textarea>
+        <div class="flex flex-col gap-2">
+          <button onclick="saveTodayNote('${subjectKey}')" class="w-full py-3 rounded-2xl bg-blue-500 hover:bg-blue-600 text-white font-bold text-sm transition">Сохранить заметку</button>
+          ${currentNote ? `<button onclick="clearTodayNote('${subjectKey}')" class="w-full py-2.5 rounded-2xl bg-red-500/15 text-red-400 font-semibold text-xs">Удалить заметку</button>` : ''}
+        </div>
+      `);
+    }
+
+    function saveTodayNote(subjectKey) {
+      const text = (document.getElementById('blockNoteInput')?.value || '').trim();
+      if (!appData.todayNotes) appData.todayNotes = {};
+      if (!appData.todayNotesUpdatedAt) appData.todayNotesUpdatedAt = {};
+      appData.todayNotesUpdatedAt[subjectKey] = unixSecondsNow();
+      if (text) {
+        appData.todayNotes[subjectKey] = text;
+        showToast('Заметка сохранена', 'Найти её можно в календаре «Прогресса» под значком пера.');
+      } else {
+        delete appData.todayNotes[subjectKey];
+      }
+      saveAppData(true);
+      closeModal();
+      renderApp(false);
+    }
+
+    function clearTodayNote(subjectKey) {
+      if (appData.todayNotes) delete appData.todayNotes[subjectKey];
+      if (!appData.todayNotesUpdatedAt) appData.todayNotesUpdatedAt = {};
+      appData.todayNotesUpdatedAt[subjectKey] = unixSecondsNow();
+      saveAppData(true);
+      closeModal();
+      renderApp(false);
+    }
+
+    function clearTodayNote(subjectKey) {
+      if (appData.todayNotes) delete appData.todayNotes[subjectKey];
+      saveAppData(true);
+      closeModal();
+      renderApp(false);
+    }
+
+    // Schedule Editor
+    function selectWeekDay(dayIdx) {
+      ui.selectedWeekDay = dayIdx;
+      saveUIState();
+      renderApp(false);
+    }
+
+    function openDayScheduleEditor(dayIdx) {
+      const items = appData.schedule.filter(s => s.day === dayIdx);
+      const listHtml = items.length === 0
+        ? `<div class="text-xs py-5 text-center" style="color: var(--text-secondary)">В этот день пока нет занятий</div>`
+        : items.map(item => {
+            const icon = item.type === 'school' ? '🏫' : item.type === 'driving' ? '🚗' : item.type === 'tutor' ? '👨‍🏫' : '📌';
+            const displayTime = item.tempTime || item.time;
+            return `
+              <div class="ios-card-elevated p-3 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="text-lg">${icon}</span>
+                  <div class="min-w-0">
+                    <div class="text-sm font-semibold truncate">${escapeHtml(item.title)}</div>
+                    <div class="text-xs truncate" style="color: var(--text-secondary)">
+                      ${escapeHtml(displayTime)}${item.tempTime ? ' (перенос)' : ''}${item.note ? ' • ' + escapeHtml(item.note) : ''}
+                    </div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button onclick="openEditScheduleItemModal('${item.id}', ${dayIdx})" class="px-2.5 py-1.5 rounded-xl bg-blue-500/15 text-blue-400 text-xs font-bold">Изм.</button>
+                  <button onclick="deleteScheduleItem('${item.id}', ${dayIdx})" class="px-2.5 py-1.5 rounded-xl bg-red-500/15 text-red-400 text-xs font-bold">✕</button>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-lg font-bold">Занятия • ${DAY_FULL[dayIdx]}</h3>
+            <p class="text-xs" style="color: var(--text-secondary)">Добавляй, изменяй или удаляй любые события</p>
+          </div>
+          <button onclick="closeModal()" class="text-sm opacity-60 hover:opacity-100">✕</button>
+        </div>
+        <div class="space-y-2 mb-4">${listHtml}</div>
+        <div class="space-y-2">
+          <button onclick="openAddScheduleItemModal(${dayIdx})" class="w-full py-3 rounded-2xl bg-blue-500 hover:bg-blue-600 text-white font-bold text-sm transition">+ Добавить занятие</button>
+          <button onclick="closeModal()" class="w-full py-2 text-xs font-semibold opacity-70">Готово</button>
+        </div>
+      `);
+    }
+
+    function openAddScheduleItemModal(dayIdx) {
+      openModal(`
+        <h3 class="text-lg font-bold mb-1">Новое занятие</h3>
+        <p class="text-xs mb-4" style="color: var(--text-secondary)">День: ${DAY_FULL[dayIdx]}</p>
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Тип</label>
+            <select id="schedType" class="ios-input">
+              <option value="tutor">👨‍🏫 Репетитор</option>
+              <option value="school">🏫 Школа</option>
+              <option value="driving">🚗 Автошкола</option>
+              <option value="other">📌 Другое</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Название</label>
+            <input id="schedTitle" type="text" placeholder="Например: Репетитор: Математика" class="ios-input" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Время</label>
+            <input id="schedTime" type="text" value="17:00–18:00" class="ios-input" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Описание / заметка</label>
+            <input id="schedNote" type="text" placeholder="Необязательно" class="ios-input" />
+          </div>
+          <button onclick="saveNewScheduleItem(${dayIdx})" class="w-full py-3 rounded-2xl bg-blue-500 text-white font-bold text-sm">Добавить</button>
+          <button onclick="openDayScheduleEditor(${dayIdx})" class="w-full py-2 text-xs font-semibold opacity-70">Назад</button>
+        </div>
+      `);
+    }
+
+    function saveNewScheduleItem(dayIdx) {
+      const type = document.getElementById('schedType').value;
+      const title = (document.getElementById('schedTitle').value || '').trim();
+      const time = (document.getElementById('schedTime').value || '').trim() || '17:00–18:00';
+      const note = (document.getElementById('schedNote').value || '').trim();
+      if (!title) { showToast('Укажи название', 'Введи название занятия.'); return; }
+      appData.schedule.push({ id: makeUUID(), day: dayIdx, type, title, time, note, tempTime: null });
+      saveAppData(true);
+      renderApp(false);
+      openDayScheduleEditor(dayIdx);
+    }
+
+    function openEditScheduleItemModal(itemId, dayIdx) {
+      const item = appData.schedule.find(s => s.id === itemId);
+      if (!item) return;
+      openModal(`
+        <h3 class="text-lg font-bold mb-1">Редактировать занятие</h3>
+        <p class="text-xs mb-4" style="color: var(--text-secondary)">${DAY_FULL[dayIdx]}</p>
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Тип</label>
+            <select id="editSchedType" class="ios-input">
+              <option value="tutor" ${item.type === 'tutor' ? 'selected' : ''}>👨‍🏫 Репетитор</option>
+              <option value="school" ${item.type === 'school' ? 'selected' : ''}>🏫 Школа</option>
+              <option value="driving" ${item.type === 'driving' ? 'selected' : ''}>🚗 Автошкола</option>
+              <option value="other" ${item.type === 'other' ? 'selected' : ''}>📌 Другое</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Название</label>
+            <input id="editSchedTitle" type="text" value="${escapeHtml(item.title)}" class="ios-input" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Постоянное время</label>
+            <input id="editSchedTime" type="text" value="${escapeHtml(item.time)}" class="ios-input" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Временный перенос (только эта неделя)</label>
+            <input id="editSchedTemp" type="text" value="${escapeHtml(item.tempTime || '')}" placeholder="Пусто, если без переноса" class="ios-input" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Описание / заметка</label>
+            <input id="editSchedNote" type="text" value="${escapeHtml(item.note || '')}" class="ios-input" />
+          </div>
+          <button onclick="saveEditedScheduleItem('${item.id}', ${dayIdx})" class="w-full py-3 rounded-2xl bg-blue-500 text-white font-bold text-sm">Сохранить</button>
+          <button onclick="openDayScheduleEditor(${dayIdx})" class="w-full py-2 text-xs font-semibold opacity-70">Назад</button>
+        </div>
+      `);
+    }
+
+    function saveEditedScheduleItem(itemId, dayIdx) {
+      const item = appData.schedule.find(s => s.id === itemId);
+      if (!item) return;
+      item.type = document.getElementById('editSchedType').value;
+      const title = (document.getElementById('editSchedTitle').value || '').trim();
+      if (title) item.title = title;
+      const time = (document.getElementById('editSchedTime').value || '').trim();
+      if (time) item.time = time;
+      const temp = (document.getElementById('editSchedTemp').value || '').trim();
+      item.tempTime = temp || null;
+      item.note = (document.getElementById('editSchedNote').value || '').trim();
+      saveAppData(true);
+      renderApp(false);
+      openDayScheduleEditor(dayIdx);
+    }
+
+    function deleteScheduleItem(itemId, dayIdx) {
+      appData.schedule = appData.schedule.filter(s => s.id !== itemId);
+      saveAppData(true);
+      renderApp(false);
+      openDayScheduleEditor(dayIdx);
+    }
+
+    // Excused Day
+    function openExcusedDayModal() {
+      const stats = getTodayStats();
+      if (stats.empty === 0) {
+        showToast('Все задания уже отмечены', 'На сегодня не осталось серых квадратиков.');
+        return;
+      }
+      openModal(`
+        <div class="text-center mb-3">
+          <div class="text-3xl mb-1">🟡</div>
+          <h3 class="text-lg font-bold">Уважительный день?</h3>
+        </div>
+        <p class="text-xs text-center leading-relaxed mb-5" style="color: var(--text-secondary)">
+          Все оставшиеся серые квадратики за сегодня (${stats.empty} шт.) станут <strong>жёлтыми</strong>. Твоя серия дней сохранится, но задания не засчитаются в решённые.
+        </p>
+        <div class="space-y-2">
+          <button onclick="applyExcusedDay()" class="w-full py-3 rounded-2xl bg-amber-400 text-black font-bold text-sm">Отметить день как уважительный</button>
+          <button onclick="closeModal()" class="w-full py-2 text-xs font-semibold opacity-70">Отмена</button>
+        </div>
+      `);
+    }
+
+    function applyExcusedDay() {
+      const blocks = appData.studyBlocks[String(getTodayDayIndex())] || [];
+      const now = unixSecondsNow();
+      blocks.forEach(b => {
+        b.tasks.forEach(t => {
+          if (!t.isBonus && t.status === 'empty') {
+            t.status = 'excused';
+            t.updatedAt = now;
+          }
+        });
+      });
+      const cur = getCurrentStreak();
+      if (cur > appData.bestStreak) appData.bestStreak = cur;
+      saveAppData(true);
+      closeModal();
+      renderApp(false);
+      showToast('Уважительный день отмечен', 'Серия дней сохранена.');
+    }
+
+    // Study Blocks CRUD
+    function toggleModalSwitch(switchId, targetId) {
+      const sw = document.getElementById(switchId);
+      const target = document.getElementById(targetId);
+      if (!sw || !target) return;
+      sw.classList.toggle('on');
+      target.classList.toggle('hidden', !sw.classList.contains('on'));
+    }
+
+    function openAddBlockModal(dayIdx) {
+      const customOptions = Object.entries(appData.customSubjects || {})
+        .map(([key, meta]) => `<option value="${escapeHtml(key)}">${escapeHtml(meta.name)}</option>`)
+        .join('');
+      const defRus = appData.defaultNorms?.russian || 10;
+
+      openModal(`
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="text-lg font-bold">Новый учебный блок</h3>
+          <button onclick="closeModal()" class="text-sm opacity-60 hover:opacity-100">✕</button>
+        </div>
+        <p class="text-xs mb-4" style="color: var(--text-secondary)">День: ${DAY_FULL[dayIdx]}</p>
+
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Предмет</label>
+            <select id="newBlockSubject" onchange="onNewBlockSubjectChange(this.value)" class="ios-input">
+              <option value="russian">Русский язык</option>
+              <option value="info">Информатика</option>
+              <option value="math">Математика (профиль)</option>
+              ${customOptions}
+              <option value="__custom__">+ Добавить свой предмет...</option>
+            </select>
+          </div>
+          <div id="customSubjectWrap" class="hidden">
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Название своего предмета</label>
+            <input id="customSubjectInput" type="text" placeholder="Например: Физика, Английский" class="ios-input" />
+          </div>
+          <div class="ios-card-elevated p-3 space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-sm font-semibold">Указать время</div>
+                <div class="text-[11px]" style="color: var(--text-secondary)">По умолчанию — в течение дня</div>
+              </div>
+              <div id="newBlockHasTimeSwitch" onclick="toggleModalSwitch('newBlockHasTimeSwitch', 'newBlockTimeFields')" class="ios-switch"></div>
+            </div>
+            <div id="newBlockTimeFields" class="hidden grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-semibold mb-1" style="color: var(--text-secondary)">Начало</label>
+                <input id="newBlockStart" type="time" value="16:00" class="ios-input !py-2" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold mb-1" style="color: var(--text-secondary)">Конец</label>
+                <input id="newBlockEnd" type="time" value="17:00" class="ios-input !py-2" />
+              </div>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Норма номеров</label>
+            <input id="newBlockCount" type="number" min="1" max="30" value="${defRus}" class="ios-input" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Описание</label>
+            <input id="newBlockDesc" type="text" placeholder="Самостоятельная практика по пройденным темам" class="ios-input" />
+          </div>
+          <button onclick="saveNewBlock(${dayIdx})" class="w-full py-3 rounded-2xl bg-blue-500 hover:bg-blue-600 text-white font-bold text-sm transition">Добавить блок</button>
+        </div>
+      `);
+    }
+
+    function onNewBlockSubjectChange(val) {
+      const wrap = document.getElementById('customSubjectWrap');
+      const countInput = document.getElementById('newBlockCount');
+      if (val === '__custom__') {
+        wrap?.classList.remove('hidden');
+        document.getElementById('customSubjectInput')?.focus();
+      } else {
+        wrap?.classList.add('hidden');
+        if (countInput && appData.defaultNorms?.[val]) countInput.value = appData.defaultNorms[val];
+      }
+    }
+
+    function saveNewBlock(dayIdx) {
+      let subject = document.getElementById('newBlockSubject').value;
+      if (subject === '__custom__') {
+        const customName = (document.getElementById('customSubjectInput')?.value || '').trim();
+        if (!customName) { showToast('Укажи предмет', 'Введи название своего предмета.'); return; }
+        const key = 'custom_' + Math.floor(Date.now() / 1000);
+        const hexColor = CUSTOM_PALETTE[Object.keys(appData.customSubjects).length % CUSTOM_PALETTE.length];
+        appData.customSubjects[key] = {
+          name: customName,
+          shortName: customName.length > 14 ? customName.slice(0, 14) + '…' : customName,
+          hexColor
+        };
+        subject = key;
+      }
+      const hasTime = document.getElementById('newBlockHasTimeSwitch')?.classList.contains('on') || false;
+      const timeStart = document.getElementById('newBlockStart')?.value || '16:00';
+      const timeEnd = document.getElementById('newBlockEnd')?.value || '17:00';
+      const count = Math.max(1, Math.min(30, parseInt(document.getElementById('newBlockCount').value, 10) || 8));
+      const desc = (document.getElementById('newBlockDesc').value || '').trim() || 'Самостоятельная практика по пройденным темам';
+
+      const k = String(dayIdx);
+      if (!appData.studyBlocks[k]) appData.studyBlocks[k] = [];
+      appData.studyBlocks[k].push(makeBlock(makeUUID(), subject, desc, count, hasTime, timeStart, timeEnd));
+      saveAppData(true);
+      closeModal();
+      renderApp(false);
+    }
+
+    function openEditBlockModal(dayIdx, blockId) {
+      const block = (appData.studyBlocks[String(dayIdx)] || []).find(b => b.id === blockId);
+      if (!block) return;
+      const meta = getSubjectMeta(block.subject);
+      const baseCount = block.tasks.filter(t => !t.isBonus).length;
+
+      openModal(`
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="text-lg font-bold">Редактировать блок</h3>
+          <button onclick="closeModal()" class="text-sm opacity-60 hover:opacity-100">✕</button>
+        </div>
+        <p class="text-xs mb-4" style="color: var(--text-secondary)">${escapeHtml(meta.name)} • ${DAY_FULL[dayIdx]}</p>
+
+        <div class="space-y-3">
+          <div class="ios-card-elevated p-3 space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-sm font-semibold">Указать время</div>
+                <div class="text-[11px]" style="color: var(--text-secondary)">Показывать время и слать пуш на iPhone</div>
+              </div>
+              <div id="editBlockHasTimeSwitch" onclick="toggleModalSwitch('editBlockHasTimeSwitch', 'editBlockTimeFields')" class="ios-switch ${block.hasTime ? 'on' : ''}"></div>
+            </div>
+            <div id="editBlockTimeFields" class="${block.hasTime ? '' : 'hidden'} grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[11px] font-semibold mb-1" style="color: var(--text-secondary)">Начало</label>
+                <input id="editBlockStart" type="time" value="${block.timeStart || '16:00'}" class="ios-input !py-2" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold mb-1" style="color: var(--text-secondary)">Конец</label>
+                <input id="editBlockEnd" type="time" value="${block.timeEnd || '17:00'}" class="ios-input !py-2" />
+              </div>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Норма номеров</label>
+            <input id="editBlockCount" type="number" min="1" max="30" value="${baseCount}" class="ios-input" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Описание</label>
+            <input id="editBlockDesc" type="text" value="${escapeHtml(block.description)}" class="ios-input" />
+          </div>
+          <button onclick="saveEditedBlock(${dayIdx}, '${block.id}')" class="w-full py-3 rounded-2xl bg-blue-500 text-white font-bold text-sm">Сохранить изменения</button>
+          <button onclick="openExcusedDayModal()" class="w-full py-2.5 rounded-2xl bg-amber-400/15 text-amber-400 font-semibold text-xs">🟡 Уважительный день (сегодня)</button>
+          <button onclick="deleteBlock(${dayIdx}, '${block.id}')" class="w-full py-2.5 rounded-2xl bg-red-500/15 text-red-400 font-semibold text-xs">Удалить блок</button>
+        </div>
+      `);
+    }
+
+    function saveEditedBlock(dayIdx, blockId) {
+      const block = (appData.studyBlocks[String(dayIdx)] || []).find(b => b.id === blockId);
+      if (!block) return;
+      block.hasTime = document.getElementById('editBlockHasTimeSwitch')?.classList.contains('on') || false;
+      block.timeStart = document.getElementById('editBlockStart')?.value || '16:00';
+      block.timeEnd = document.getElementById('editBlockEnd')?.value || '17:00';
+      block.description = (document.getElementById('editBlockDesc').value || '').trim() || block.description;
+
+      const requested = Math.max(1, Math.min(30, parseInt(document.getElementById('editBlockCount').value, 10) || 8));
+      const baseTasks = block.tasks.filter(t => !t.isBonus);
+      const bonusTasks = block.tasks.filter(t => t.isBonus);
+      if (requested > baseTasks.length) baseTasks.push(...createTasks(requested - baseTasks.length));
+      else if (requested < baseTasks.length) baseTasks.length = requested;
+      block.tasks = [...baseTasks, ...bonusTasks];
+
+      saveAppData(true);
+      closeModal();
+      renderApp(false);
+    }
+
+    function deleteBlock(dayIdx, blockId) {
+      const k = String(dayIdx);
+      appData.studyBlocks[k] = (appData.studyBlocks[k] || []).filter(b => b.id !== blockId);
+      saveAppData(true);
+      closeModal();
+      renderApp(false);
+    }
+
+    // Calendar & Day Detail
+    function shiftCalendarMonth(delta) {
+      let m = ui.calendarViewMonth + delta;
+      let y = ui.calendarViewYear;
+      if (m < 0) { m = 11; y--; }
+      else if (m > 11) { m = 0; y++; }
+      ui.calendarViewMonth = m;
+      ui.calendarViewYear = y;
+      saveUIState();
+      renderApp(false);
+    }
+
+    function openDayDetailModal(iso) {
+      const isToday = iso === getTodayISO();
+      let status = 'none', soloSec = 0, solvedMap = {}, notesMap = {};
+      if (isToday) {
+        const s = getTodayStats();
+        status = getTodayDayStatus();
+        soloSec = getTodaySoloSeconds();
+        solvedMap = s.doneBySubject || {};
+        notesMap = appData.todayNotes || {};
+      } else if (appData.dayLogs?.[iso]) {
+        const log = appData.dayLogs[iso];
+        status = log.status || 'none';
+        soloSec = log.soloSeconds || 0;
+        solvedMap = log.solvedBySubject || {};
+        notesMap = log.notes || {};
+      }
+
+      const badges = {
+        green: { text: 'Норма закрыта', cls: 'bg-emerald-500/20 text-emerald-400' },
+        yellow: { text: 'Уважительный день', cls: 'bg-amber-400/20 text-amber-400' },
+        red: { text: 'Есть пропуски', cls: 'bg-red-500/20 text-red-400' },
+        pending: { text: 'В процессе', cls: 'bg-blue-500/20 text-blue-400' },
+        none: { text: 'Нет данных', cls: 'bg-zinc-500/20 text-zinc-400' }
+      };
+      const badge = badges[status] || badges.none;
+      const totalSolvedDay = Object.values(solvedMap).reduce((a, b) => a + b, 0);
+      const solvedEntries = Object.entries(solvedMap).filter(([, c]) => c > 0);
+      const notesEntries = Object.entries(notesMap).filter(([, t]) => t && t.trim());
+
+      openModal(`
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${badge.cls}">${badge.text}</span>
+            ${isToday ? `<span class="text-[11px] font-bold text-blue-400">Сегодня</span>` : ''}
+          </div>
+          <button onclick="closeModal()" class="text-sm opacity-60 hover:opacity-100">✕</button>
+        </div>
+        <h3 class="text-lg font-extrabold mb-4">${formatFullDateRu(iso)}</h3>
+
+        <div class="grid grid-cols-2 gap-2.5 mb-4">
+          <div class="ios-card-elevated p-3">
+            <div class="text-[11px] font-semibold" style="color: var(--text-secondary)">Решено номеров</div>
+            <div class="text-2xl font-extrabold text-emerald-400 mt-0.5">${totalSolvedDay}</div>
+          </div>
+          <div class="ios-card-elevated p-3">
+            <div class="text-[11px] font-semibold" style="color: var(--text-secondary)">В подготовке</div>
+            <div class="text-xl font-extrabold text-blue-400 mt-1">${formatHumanDuration(soloSec)}</div>
+          </div>
+        </div>
+
+        <div class="mb-4">
+          <div class="text-[11px] font-bold uppercase tracking-wider mb-1.5" style="color: var(--text-secondary)">По предметам</div>
+          <div class="ios-card-elevated px-3 py-2">
+            ${solvedEntries.length === 0
+              ? `<div class="text-xs" style="color: var(--text-secondary)">Решённых номеров нет</div>`
+              : solvedEntries.map(([key, count]) => {
+                  const meta = getSubjectMeta(key);
+                  return `<div class="flex items-center justify-between text-xs py-1">
+                    <span class="flex items-center gap-2 font-medium"><span class="w-2 h-2 rounded-full" style="background: ${meta.color}"></span>${escapeHtml(meta.name)}</span>
+                    <span class="font-bold" style="color: ${meta.color}">${count} шт.</span>
+                  </div>`;
+                }).join('')}
+          </div>
+        </div>
+
+        <div class="mb-4">
+          <div class="text-[11px] font-bold uppercase tracking-wider mb-1.5" style="color: var(--text-secondary)">✒️ Заметки дня</div>
+          <div class="space-y-2">
+            ${notesEntries.length === 0
+              ? `<div class="text-xs" style="color: var(--text-secondary)">Заметок за этот день нет</div>`
+              : notesEntries.map(([key, text]) => {
+                  const meta = getSubjectMeta(key);
+                  return `<div class="ios-card-elevated p-3 space-y-1">
+                    <div class="text-[11px] font-bold" style="color: ${meta.color}">${escapeHtml(meta.name)}</div>
+                    <div class="text-xs leading-relaxed">${escapeHtml(text)}</div>
+                  </div>`;
+                }).join('')}
+          </div>
+        </div>
+        <button onclick="closeModal()" class="w-full py-2.5 rounded-2xl ios-card-elevated font-semibold text-sm">Закрыть</button>
+      `);
+    }
+
+    // Mock Exams
+    function toggleMocksExpanded() {
+      appData.mocksExpanded = !appData.mocksExpanded;
+      saveAppData(true);
+      renderApp(false);
+    }
+
+    function openAddMockModal() {
+      openModal(`
+        <h3 class="text-lg font-bold mb-1">Новый пробник</h3>
+        <p class="text-xs mb-4" style="color: var(--text-secondary)">Запиши результат, чтобы видеть рост к цели</p>
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Предмет</label>
+            <select id="mockSubj" class="ios-input">
+              <option value="russian">Русский язык</option>
+              <option value="info">Информатика</option>
+              <option value="math">Математика (профиль)</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Балл (0–100)</label>
+              <input id="mockScore" type="number" min="0" max="100" placeholder="72" class="ios-input font-bold" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Дата</label>
+              <input id="mockDate" type="date" value="${getTodayISO()}" class="ios-input text-xs" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Комментарий</label>
+            <input id="mockNote" type="text" placeholder="Например: вариант СтатГрад" class="ios-input" />
+          </div>
+          <button onclick="saveMockExam()" class="w-full py-3 rounded-2xl bg-blue-500 text-white font-bold text-sm">Сохранить</button>
+          <button onclick="closeModal()" class="w-full py-2 text-xs font-semibold opacity-70">Отмена</button>
+        </div>
+      `);
+    }
+
+    function saveMockExam() {
+      const subject = document.getElementById('mockSubj').value;
+      const score = parseInt(document.getElementById('mockScore').value, 10);
+      const dateISO = document.getElementById('mockDate').value || getTodayISO();
+      const note = (document.getElementById('mockNote').value || '').trim();
+      if (isNaN(score) || score < 0 || score > 100) { showToast('Проверь балл', 'Введи число от 0 до 100.'); return; }
+      appData.mockExams.push({ id: makeUUID(), subject, score, dateISO, note });
+      appData.mockExams.sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+      appData.mocksExpanded = true;
+      saveAppData(true);
+      closeModal();
+      renderApp(false);
+    }
+
+    function deleteMockExam(id) {
+      appData.mockExams = appData.mockExams.filter(m => m.id !== id);
+      saveAppData(true);
+      renderApp(false);
+    }
+
+    function openMockGoalsModal() {
+      const g = appData.mockGoals || { russian: 85, math: 80, info: 85 };
+      openModal(`
+        <h3 class="text-lg font-bold mb-1">Цели по баллам</h3>
+        <p class="text-xs mb-4" style="color: var(--text-secondary)">Сколько баллов хочешь набрать на ЕГЭ</p>
+        <div class="space-y-3 mb-4">
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-sm font-medium">Русский язык</span>
+            <input id="goalRus" type="number" min="1" max="100" value="${g.russian}" class="ios-input !w-24 text-center font-bold" />
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-sm font-medium">Математика (профиль)</span>
+            <input id="goalMath" type="number" min="1" max="100" value="${g.math}" class="ios-input !w-24 text-center font-bold" />
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-sm font-medium">Информатика</span>
+            <input id="goalInf" type="number" min="1" max="100" value="${g.info}" class="ios-input !w-24 text-center font-bold" />
+          </div>
+        </div>
+        <button onclick="saveMockGoals()" class="w-full py-3 rounded-2xl bg-blue-500 text-white font-bold text-sm">Сохранить цели</button>
+        <button onclick="closeModal()" class="w-full py-2 mt-1 text-xs font-semibold opacity-70">Отмена</button>
+      `);
+    }
+
+    function saveMockGoals() {
+      const clamp = v => Math.max(1, Math.min(100, parseInt(v, 10) || 80));
+      appData.mockGoals = {
+        russian: clamp(document.getElementById('goalRus').value),
+        math: clamp(document.getElementById('goalMath').value),
+        info: clamp(document.getElementById('goalInf').value)
+      };
+      saveAppData(true);
+      closeModal();
+      renderApp(false);
+    }
+
+    // Settings actions
+    function applyTheme() {
+      const isLight = appData.theme === 'light';
+      document.body.classList.toggle('theme-light', isLight);
+      document.body.classList.toggle('theme-dark', !isLight);
+      const lbl = document.getElementById('sidebarThemeLabel');
+      if (lbl) lbl.textContent = isLight ? '☀️ Светлая тема' : '🌙 Тёмная тема';
+    }
+
+    function toggleTheme() {
+      appData.theme = appData.theme === 'dark' ? 'light' : 'dark';
+      applyTheme();
+      saveAppData(true);
+      renderApp(false);
+    }
+
+    function changeDefaultNorm(subjectKey, delta) {
+      const cur = appData.defaultNorms[subjectKey] || 8;
+      appData.defaultNorms[subjectKey] = Math.max(1, Math.min(30, cur + delta));
+      saveAppData(true);
+      renderApp(false);
+    }
+
+    function applyDefaultNormsToWeek() {
+      for (let d = 0; d < 7; d++) {
+        (appData.studyBlocks[String(d)] || []).forEach(block => {
+          const target = appData.defaultNorms[block.subject];
+          if (!target) return;
+          const baseTasks = block.tasks.filter(t => !t.isBonus);
+          const bonusTasks = block.tasks.filter(t => t.isBonus);
+          if (target > baseTasks.length) baseTasks.push(...createTasks(target - baseTasks.length));
+          else if (target < baseTasks.length) baseTasks.length = target;
+          block.tasks = [...baseTasks, ...bonusTasks];
+        });
+      }
+      saveAppData(true);
+      renderApp(false);
+      showToast('Норма применена', `Русский: ${appData.defaultNorms.russian} • Информатика: ${appData.defaultNorms.info}`);
+    }
+
+    function updateExamDate(subject, value) {
+      if (!value) return;
+      appData.exams[subject] = value;
+      saveAppData(true);
+      renderApp(false);
+    }
+
+    function toggleNotifSetting(key) {
+      appData.notifications[key] = !appData.notifications[key];
+      saveAppData(true);
+      renderApp(false);
+    }
+
+    function updateEveningTime(val) {
+      if (!val) return;
+      appData.notifications.eveningTime = val;
+      saveAppData(true);
+    }
+
+    function exportBackup() {
+      try {
+        const blob = new Blob([JSON.stringify(appData, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ege-tracker-backup-${getTodayISO()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Бэкап сохранён', 'Файл .json скачан на компьютер.');
+      } catch (e) {
+        showToast('Ошибка экспорта', 'Не удалось сохранить файл.');
+      }
+    }
+
+    function triggerImportBackup() {
+      document.getElementById('backupFileInput').click();
+    }
+
+    function handleImportFile(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed || !parsed.studyBlocks) throw new Error('Invalid');
+          appData = normalizeAppData(parsed);
+          saveAppData(true);
+          applyTheme();
+          renderApp(true);
+          showToast('Бэкап восстановлен', 'Данные загружены и отправлены в облако.');
+        } catch (err) {
+          showToast('Ошибка импорта', 'Неверный формат файла .json.');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function openResetConfirmModal() {
+      openModal(`
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="text-lg font-bold">Сброс данных</h3>
+          <button onclick="closeModal()" class="text-sm opacity-60 hover:opacity-100">✕</button>
+        </div>
+        <p class="text-xs mb-4 leading-relaxed" style="color: var(--text-secondary)">
+          Выбери, что именно сбросить. Если подключена синхронизация, сброс автоматически применится и на телефоне.
+        </p>
+        <div class="space-y-2.5">
+          <button onclick="confirmResetTodayOnly()" class="w-full py-3 rounded-2xl bg-amber-400/20 hover:bg-amber-400/30 text-amber-400 font-bold text-sm transition">
+            Сбросить только сегодняшний день
+          </button>
+          <button onclick="confirmResetAll()" class="w-full py-3 rounded-2xl bg-red-500 hover:bg-red-600 text-white font-bold text-sm transition">
+            Полный сброс всех данных
+          </button>
+          <button onclick="closeModal()" class="w-full py-2 text-xs font-semibold opacity-70">Отмена</button>
+        </div>
+      `);
+    }
+
+    function confirmResetTodayOnly() {
+      const todayKey = String(getTodayDayIndex());
+      const now = unixSecondsNow();
+      if (!appData.deletedTaskIds) appData.deletedTaskIds = {};
+      appData.studyBlocks[todayKey] = (appData.studyBlocks[todayKey] || []).map(b => {
+        b.tasks.filter(t => t.isBonus).forEach(bt => { appData.deletedTaskIds[bt.id] = now; });
+        const baseTasks = b.tasks
+          .filter(t => !t.isBonus)
+          .map(t => ({ ...t, status: 'empty', updatedAt: now }));
+        return {
+          ...b,
+          tasks: baseTasks,
+          timerAccumulatedSec: 0,
+          timerStartedAt: null,
+          timerUpdatedAt: now
+        };
+      });
+      Object.keys(appData.todayNotes || {}).forEach(k => {
+        if (!appData.todayNotesUpdatedAt) appData.todayNotesUpdatedAt = {};
+        appData.todayNotesUpdatedAt[k] = now;
+      });
+      appData.todayNotes = {};
+      saveAppData(true);
+      closeModal();
+      renderApp(false);
+      showToast('Сегодняшний день сброшен', 'Квадратики, секундомер и заметки за сегодня очищены.');
+    }
+
+    function confirmResetAll() {
+      const now = unixSecondsNow();
+      appData = getDefaultAppData();
+      appData.resetAt = now;
+      appData.updatedAt = now;
+      try { localStorage.removeItem(SYNC_BASE_KEY); } catch (e) {}
+      saveAppData(true);
+      applyTheme();
+      closeModal();
+      renderApp(true);
+      showToast('Полный сброс выполнен', 'Данные возвращены к стандарту и синхронизируются с облаком.');
+    }
+
+    function confirmResetAll() {
+      appData = getDefaultAppData();
+      saveAppData(true);
+      applyTheme();
+      closeModal();
+      renderApp(true);
+      showToast('Сброшено', 'Данные возвращены к исходным.');
+    }
+
+    // =========================================================================
+    // TAB 1: TODAY VIEW (DESKTOP 2-COLUMN DASHBOARD)
+    // =========================================================================
+    function renderTodayTab() {
+      const todayIdx = getTodayDayIndex();
+      const rusRem = calcLessonsRemaining(appData.exams.russian, 2);
+      const infRem = calcLessonsRemaining(appData.exams.info, 1);
+      const stats = getTodayStats();
+      const dayStatus = getTodayDayStatus();
+      const streak = getCurrentStreak();
+      const todaySoloSec = getTodaySoloSeconds();
+
+      const renderLevelDots = (filledCount, activeColor) => `
+        <div class="flex items-center gap-1.5 mt-2.5">
+          ${[1, 2, 3, 4].map(lvl => `
+            <span class="h-1.5 flex-1 rounded-full transition-all duration-300"
+              style="background: ${lvl <= filledCount ? activeColor : 'var(--square-empty)'}"></span>
+          `).join('')}
+        </div>
+      `;
+
+      let motivationHtml = '';
+      if (dayStatus === 'green') {
+        motivationHtml = `
+          <div class="ios-card p-4 border-emerald-500/35 bg-emerald-500/10">
+            <div class="flex items-start gap-3">
+              <span class="text-2xl">🔥</span>
+              <div class="flex-1">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="text-sm font-bold text-emerald-400">Норма за сегодня закрыта!</div>
+                  <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400">
+                    ${stats.bonusDone > 0 ? `100% +${stats.bonusDone}` : '100%'}
+                  </span>
+                </div>
+                <p class="text-xs mt-1 leading-relaxed" style="color: var(--text-secondary)">Красавчик! Можешь отдыхать или докинуть бонусные задания через «+».</p>
+                ${renderLevelDots(4, '#34c759')}
+              </div>
+            </div>
+          </div>`;
+      } else if (dayStatus === 'yellow') {
+        motivationHtml = `
+          <div class="ios-card p-4 border-amber-500/35 bg-amber-500/10">
+            <div class="flex items-start gap-3">
+              <span class="text-2xl">⚠️</span>
+              <div class="flex-1">
+                <div class="text-sm font-bold text-amber-400">Уважительная причина учтена</div>
+                <p class="text-xs mt-1" style="color: var(--text-secondary)">Серия сохранена. Отдохни и возвращайся в ритм — до информатики осталось ${infRem.lessons} занятий.</p>
+              </div>
+            </div>
+          </div>`;
+      } else if (dayStatus === 'red') {
+        motivationHtml = `
+          <div class="ios-card p-4 border-red-500/35 bg-red-500/10">
+            <div class="flex items-start gap-3">
+              <span class="text-2xl">🛑</span>
+              <div class="flex-1">
+                <div class="text-sm font-bold text-red-400">Есть невыполненные задания</div>
+                <p class="text-xs mt-1" style="color: var(--text-secondary)">Закрыто <strong>${stats.baseDone} из ${stats.baseTotal}</strong>. Красный квадратик сбивает серию — постарайся дожать до конца дня.</p>
+              </div>
+            </div>
+          </div>`;
+      } else if (stats.baseDone === 0) {
+        motivationHtml = `
+          <div class="ios-card p-4 border-red-500/35 bg-red-500/10">
+            <div class="flex items-start gap-3">
+              <span class="text-2xl">📌</span>
+              <div class="flex-1">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="text-sm font-bold text-red-400">План на сегодня ещё не начат</div>
+                  <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-red-500/20 text-red-400">0%</span>
+                </div>
+                <p class="text-xs mt-1" style="color: var(--text-secondary)">До ЕГЭ по информатике осталось <strong>${infRem.lessons} зан.</strong>, по русскому — <strong>${rusRem.lessons}</strong>. Начни с первого номера.</p>
+                ${renderLevelDots(0, '#ff453a')}
+              </div>
+            </div>
+          </div>`;
+      } else if (stats.progressPct < 40) {
+        motivationHtml = `
+          <div class="ios-card p-4 border-blue-500/30 bg-blue-500/10">
+            <div class="flex items-start gap-3">
+              <span class="text-2xl">🚀</span>
+              <div class="flex-1">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="text-sm font-bold text-blue-400">Начало положено!</div>
+                  <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-400">${stats.progressPct}%</span>
+                </div>
+                <p class="text-xs mt-1" style="color: var(--text-secondary)">Уже закрыто <strong>${stats.baseDone} из ${stats.baseTotal}</strong>. Продолжай в своём темпе.</p>
+                ${renderLevelDots(1, '#0a84ff')}
+              </div>
+            </div>
+          </div>`;
+      } else if (stats.progressPct < 75) {
+        motivationHtml = `
+          <div class="ios-card p-4 border-purple-500/30 bg-purple-500/10">
+            <div class="flex items-start gap-3">
+              <span class="text-2xl">⚡</span>
+              <div class="flex-1">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="text-sm font-bold text-purple-400">Середина пути — отличный темп</div>
+                  <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-400">${stats.progressPct}%</span>
+                </div>
+                <p class="text-xs mt-1" style="color: var(--text-secondary)">Сделано уже <strong>${stats.baseDone} из ${stats.baseTotal}</strong>. Половина позади!</p>
+                ${renderLevelDots(2, '#bf5af2')}
+              </div>
+            </div>
+          </div>`;
+      } else {
+        motivationHtml = `
+          <div class="ios-card p-4 border-teal-500/35 bg-teal-500/10">
+            <div class="flex items-start gap-3">
+              <span class="text-2xl">🏁</span>
+              <div class="flex-1">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="text-sm font-bold text-teal-400">Финишная прямая!</div>
+                  <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-teal-500/20 text-teal-400">${stats.progressPct}%</span>
+                </div>
+                <p class="text-xs mt-1" style="color: var(--text-secondary)">Закрыто <strong>${stats.baseDone} из ${stats.baseTotal}</strong>, осталось всего <strong>${stats.empty}</strong>.</p>
+                ${renderLevelDots(3, '#2dd4bf')}
+              </div>
+            </div>
+          </div>`;
+      }
+
+      const todaySchedule = appData.schedule.filter(s => s.day === todayIdx);
+      const scheduleHtml = todaySchedule.length === 0
+        ? `<div class="text-xs py-2" style="color: var(--text-secondary)">Школы и автошколы сегодня нет — отличный день для практики.</div>`
+        : todaySchedule.map(item => {
+            const displayTime = item.tempTime || item.time;
+            const icon = item.type === 'school' ? '🏫' : item.type === 'driving' ? '🚗' : item.type === 'tutor' ? '👨‍🏫' : '📌';
+            return `
+              <div class="flex items-center justify-between py-2.5 border-b last:border-b-0" style="border-color: var(--border-subtle)">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="text-lg">${icon}</span>
+                  <div class="min-w-0">
+                    <div class="text-sm font-semibold truncate">${escapeHtml(item.title)}</div>
+                    <div class="text-xs flex items-center gap-1.5" style="color: var(--text-secondary)">
+                      <span>${escapeHtml(displayTime)}</span>
+                      ${item.tempTime ? `<span class="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400 text-[10px] font-semibold">Перенесён</span>` : ''}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+      const todayBlocks = appData.studyBlocks[String(todayIdx)] || [];
+      const blocksHtml = todayBlocks.length === 0
+        ? `
+          <div class="ios-card p-8 text-center">
+            <div class="text-3xl mb-2">📚</div>
+            <div class="text-base font-bold">На сегодня нет учебных блоков</div>
+            <p class="text-xs mt-1 mb-4" style="color: var(--text-secondary)">Добавь блок, если хочешь порешать сегодня</p>
+            <button onclick="openAddBlockModal(${todayIdx})" class="px-5 py-2.5 rounded-xl bg-blue-500 text-white text-xs font-bold">+ Добавить блок</button>
+          </div>
+        `
+        : todayBlocks.map(block => {
+            const meta = getSubjectMeta(block.subject);
+            const baseTasks = block.tasks.filter(t => !t.isBonus);
+            const doneCount = block.tasks.filter(t => t.status === 'done').length;
+            const allBaseDone = baseTasks.length > 0 && baseTasks.every(t => t.status === 'done');
+            const elapsedSec = getBlockElapsedSeconds(block);
+            const isRunning = block.timerStartedAt != null;
+            const hasNote = Boolean(appData.todayNotes && appData.todayNotes[block.subject]);
+
+            const plusAnimClass = lastBonusAnim.blockId === block.id
+              ? (lastBonusAnim.dir === 'right' ? 'plus-shifted-right' : lastBonusAnim.dir === 'left' ? 'plus-shifted-left' : '')
+              : '';
+
+            return `
+              <div class="ios-card p-5 space-y-3.5">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center flex-wrap gap-2">
+                      <span class="px-2.5 py-0.5 rounded-full text-xs font-bold" style="background: ${meta.badgeBg}; color: ${meta.color}">
+                        ${escapeHtml(meta.short)}
+                      </span>
+                      ${block.hasTime ? `<span class="text-xs font-medium" style="color: var(--text-secondary)">${block.timeStart}–${block.timeEnd}</span>` : ''}
+                    </div>
+                    <h4 class="text-[15px] font-bold mt-1.5 leading-snug">${escapeHtml(block.description)}</h4>
+                  </div>
+
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button onclick="openBlockNoteModal('${block.subject}')" title="Заметка к предмету"
+                      class="w-8 h-8 rounded-xl flex items-center justify-center transition hover:brightness-110 active:scale-90 ${hasNote ? 'bg-amber-400/20 text-amber-400' : 'ios-card-elevated opacity-75 hover:opacity-100'}">
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path d="M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                      </svg>
+                    </button>
+                    <span class="text-xs font-bold px-2.5 py-1.5 rounded-xl ios-card-elevated ${doneCount > baseTasks.length ? 'text-emerald-400' : ''}">
+                      ${doneCount}/${baseTasks.length}
+                    </span>
+                  </div>
+                </div>
+
+                <!-- Stopwatch 00:00:00 -->
+                <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl ios-card-elevated">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-2.5 h-2.5 rounded-full ${isRunning ? 'bg-emerald-400 pulse-dot' : 'bg-zinc-500'}"></span>
+                    <span id="sw_${block.id}" class="stopwatch-digits text-base font-bold ${isRunning ? 'text-emerald-400' : ''}">
+                      ${formatHHMMSS(elapsedSec)}
+                    </span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    ${elapsedSec > 0 ? `
+                      <button onclick="resetStopwatch(${todayIdx}, '${block.id}')" title="Сбросить секундомер"
+                        class="w-8 h-8 rounded-xl bg-zinc-500/20 hover:bg-zinc-500/30 flex items-center justify-center transition" style="color: var(--text-secondary)">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+                        </svg>
+                      </button>
+                    ` : ''}
+                    <button onclick="toggleStopwatch(${todayIdx}, '${block.id}')"
+                      class="px-4 py-1.5 rounded-xl text-xs font-bold transition ${isRunning ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30' : 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'}">
+                      ${isRunning ? 'Пауза' : 'Старт'}
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Squares Grid -->
+                <div>
+                  <div class="flex items-center justify-between gap-2 mb-2.5">
+                    <span class="text-xs" style="color: var(--text-secondary)">1 нажатие — решил, 2 — нет</span>
+                    <button onclick="solveAllInBlock(${todayIdx}, '${block.id}')"
+                      class="px-3 py-1 rounded-xl text-xs font-bold transition ${allBaseDone ? 'bg-emerald-500/20 text-emerald-400' : 'bg-zinc-500/20 hover:bg-zinc-500/30'}"
+                      style="${allBaseDone ? '' : 'color: var(--text-secondary)'}">
+                      ✓ Решил все
+                    </button>
+                  </div>
+
+                  <div class="grid grid-cols-5 sm:grid-cols-8 xl:grid-cols-10 gap-2">
+                    ${block.tasks.map((t, idx) => {
+                      const isNewBonus = lastBonusAnim.taskId === t.id;
+                      return `
+                        <div data-task-id="${t.id}"
+                          onclick="onSquareTap(${todayIdx}, '${block.id}', '${t.id}')"
+                          class="task-sq ${t.isBonus ? 'bonus' : t.status} ${isNewBonus ? 'bonus-enter' : ''}">
+                          ${idx + 1}
+                        </div>
+                      `;
+                    }).join('')}
+                    <div onclick="addBonusTask(${todayIdx}, '${block.id}')" title="Добавить сверх нормы" class="task-sq plus-btn ${plusAnimClass}">+</div>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+      lastBonusAnim = { blockId: null, taskId: null, dir: null };
+
+      return `
+        <div class="tab-animate space-y-5">
+          <!-- Page Header -->
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <div class="text-xs font-bold uppercase tracking-wider text-blue-400">${formatShortDateHeader(new Date())}</div>
+              <h1 class="text-3xl font-extrabold tracking-tight leading-tight">${DAY_FULL[todayIdx]}</h1>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <div class="ios-card px-3.5 py-2 flex items-center gap-2 text-xs font-bold">
+                <span>🔥</span><span>Серия: ${streak} дн.</span>
+              </div>
+              <div class="ios-card px-3.5 py-2 flex items-center gap-2 text-xs font-bold">
+                <span>⏱️</span><span id="todayQuickSoloLabel">${formatHumanDuration(todaySoloSec)}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Desktop 2-Column Layout -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <!-- Left Main Column: Motivation + Study Blocks -->
+            <div class="lg:col-span-8 space-y-4">
+              ${motivationHtml}
+
+              <div class="flex items-center justify-between pt-1">
+                <h2 class="text-lg font-bold">Учебные блоки</h2>
+                <button onclick="openAddBlockModal(${todayIdx})" class="px-3 py-1.5 rounded-xl bg-blue-500/15 text-blue-400 hover:bg-blue-500/25 text-xs font-bold transition">+ Добавить блок</button>
+              </div>
+
+              <div class="space-y-4">
+                ${blocksHtml}
+              </div>
+            </div>
+
+            <!-- Right Column: Plan Summary + Schedule -->
+            <div class="lg:col-span-4 space-y-4 lg:sticky lg:top-6">
+              <!-- Plan Summary Card -->
+              <div class="ios-card p-5 space-y-4">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold uppercase tracking-wider" style="color: var(--text-secondary)">План на сегодня</span>
+                  <span class="text-xs font-extrabold text-emerald-400">${stats.progressPct}%</span>
+                </div>
+
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between text-sm">
+                    <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Сделано</span>
+                    <span class="font-extrabold text-emerald-400">${stats.totalDone}</span>
+                  </div>
+                  <div class="flex items-center justify-between text-sm">
+                    <span class="flex items-center gap-2" style="color: var(--text-secondary)"><span class="w-2.5 h-2.5 rounded-full bg-blue-400"></span>Русский</span>
+                    <span class="font-bold">ост. ${stats.rusRemaining}</span>
+                  </div>
+                  <div class="flex items-center justify-between text-sm">
+                    <span class="flex items-center gap-2" style="color: var(--text-secondary)"><span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>Информатика</span>
+                    <span class="font-bold">ост. ${stats.infRemaining}</span>
+                  </div>
+                </div>
+
+                <div class="w-full h-2 rounded-full overflow-hidden" style="background: var(--square-empty)">
+                  <div class="h-full bg-gradient-to-r from-emerald-400 to-green-500 rounded-full transition-all duration-300" style="width: ${stats.progressPct}%"></div>
+                </div>
+
+                <div class="pt-3 border-t space-y-1.5 text-xs" style="border-color: var(--border-subtle)">
+                  <div class="flex items-center justify-between">
+                    <span style="color: var(--text-secondary)">До ЕГЭ (Русский)</span>
+                    <span class="font-bold text-blue-400">${rusRem.lessons} зан. (${rusRem.days} дн.)</span>
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <span style="color: var(--text-secondary)">До ЕГЭ (Информ.)</span>
+                    <span class="font-bold text-purple-400">${infRem.lessons} зан. (${infRem.days} дн.)</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Schedule Card -->
+              <div class="ios-card p-5">
+                <div class="text-xs font-bold uppercase tracking-wider mb-2" style="color: var(--text-secondary)">Расписание дня</div>
+                ${scheduleHtml}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // TAB 2: WEEK VIEW
+    // =========================================================================
+    function renderWeekTab() {
+      const dayIdx = ui.selectedWeekDay;
+      const daySchedule = appData.schedule.filter(s => s.day === dayIdx);
+      const dayBlocks = appData.studyBlocks[String(dayIdx)] || [];
+
+      const dayButtonsHtml = DAY_SHORT.map((label, idx) => {
+        const active = idx === dayIdx;
+        const hasBlocks = (appData.studyBlocks[String(idx)] || []).length > 0;
+        return `
+          <button onclick="selectWeekDay(${idx})"
+            class="flex flex-col items-center justify-center py-3 rounded-2xl transition ${active ? 'bg-blue-500 text-white shadow-md' : 'ios-card hover:brightness-110'}">
+            <span class="text-xs sm:text-sm font-bold">${label}</span>
+            <span class="w-1.5 h-1.5 rounded-full mt-1 ${hasBlocks ? (active ? 'bg-white' : 'bg-blue-400') : 'opacity-0'}"></span>
+          </button>
+        `;
+      }).join('');
+
+      const scheduleHtml = daySchedule.length === 0
+        ? `<div class="text-xs py-3" style="color: var(--text-secondary)">Свободный день — занятий нет</div>`
+        : daySchedule.map(item => {
+            const displayTime = item.tempTime || item.time;
+            const icon = item.type === 'school' ? '🏫' : item.type === 'driving' ? '🚗' : item.type === 'tutor' ? '👨‍🏫' : '📌';
+            return `
+              <div class="flex items-center justify-between py-2.5 border-b last:border-b-0 gap-2" style="border-color: var(--border-subtle)">
+                <div class="flex items-center gap-3 min-w-0">
+                  <span class="text-lg">${icon}</span>
+                  <div class="min-w-0">
+                    <div class="text-sm font-semibold truncate">${escapeHtml(item.title)}</div>
+                    <div class="text-xs flex items-center flex-wrap gap-1.5" style="color: var(--text-secondary)">
+                      <span>${escapeHtml(displayTime)}${item.note ? ' • ' + escapeHtml(item.note) : ''}</span>
+                      ${item.tempTime ? `<span class="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400 text-[10px] font-semibold">На этой нед.</span>` : ''}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+      const blocksHtml = dayBlocks.length === 0
+        ? `
+          <div class="ios-card p-8 text-center">
+            <div class="text-3xl mb-2">🛋️</div>
+            <div class="text-base font-bold">Свободный день</div>
+            <p class="text-xs mt-1 mb-4" style="color: var(--text-secondary)">На ${DAY_ACC[dayIdx]} учебные блоки не запланированы</p>
+            <button onclick="openAddBlockModal(${dayIdx})" class="px-5 py-2.5 rounded-xl bg-blue-500 text-white text-xs font-bold">+ Добавить блок</button>
+          </div>
+        `
+        : dayBlocks.map(block => {
+            const meta = getSubjectMeta(block.subject);
+            const baseCount = block.tasks.filter(t => !t.isBonus).length;
+            return `
+              <div class="ios-card p-5 flex items-start justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center flex-wrap gap-2">
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold" style="background: ${meta.badgeBg}; color: ${meta.color}">${escapeHtml(meta.short)}</span>
+                    <span class="text-xs font-medium" style="color: var(--text-secondary)">${block.hasTime ? `${block.timeStart}–${block.timeEnd}` : 'В течение дня'}</span>
+                  </div>
+                  <div class="text-[15px] font-bold mt-2">${escapeHtml(block.description)}</div>
+                  <div class="text-xs mt-1" style="color: var(--text-secondary)">Норма: <strong>${baseCount}</strong> номеров</div>
+                </div>
+                <button onclick="openEditBlockModal(${dayIdx}, '${block.id}')"
+                  class="px-3.5 py-2 rounded-xl ios-card-elevated hover:brightness-110 text-xs font-semibold text-blue-400 shrink-0 transition">
+                  Изменить
+                </button>
+              </div>
+            `;
+          }).join('');
+
+      return `
+        <div class="tab-animate space-y-5">
+          <div>
+            <h1 class="text-3xl font-extrabold tracking-tight">Неделя</h1>
+            <p class="text-xs mt-1" style="color: var(--text-secondary)">Настрой занятия и учебные блоки на любой день недели</p>
+          </div>
+
+          <div class="grid grid-cols-7 gap-2">${dayButtonsHtml}</div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div class="lg:col-span-7 space-y-3">
+              <div class="flex items-center justify-between">
+                <h2 class="text-lg font-bold">Учебные блоки • ${DAY_FULL[dayIdx]}</h2>
+                <button onclick="openAddBlockModal(${dayIdx})" class="px-3 py-1.5 rounded-xl bg-blue-500/15 text-blue-400 text-xs font-bold">+ Добавить</button>
+              </div>
+              <div class="space-y-3">${blocksHtml}</div>
+            </div>
+
+            <div class="lg:col-span-5">
+              <div class="ios-card p-5">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-bold uppercase tracking-wider" style="color: var(--text-secondary)">${DAY_FULL[dayIdx]} • Занятия</span>
+                  <button onclick="openDayScheduleEditor(${dayIdx})" class="text-xs font-bold text-blue-400 hover:underline">Изменить</button>
+                </div>
+                ${scheduleHtml}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // TAB 3: PROGRESS VIEW (DESKTOP 2-COLUMN DASHBOARD)
+    // =========================================================================
+    function renderProgressTab() {
+      const stats = getTodayStats();
+      const todayISO = getTodayISO();
+      const todayStatus = getTodayDayStatus();
+      const streak = getCurrentStreak();
+      const bestStreak = getBestStreak();
+      const todaySoloSec = getTodaySoloSeconds();
+      const totalSoloSec = (appData.historicalSoloSeconds || 0) + todaySoloSec;
+
+      const rusRem = calcLessonsRemaining(appData.exams.russian, 2);
+      const mathRem = calcLessonsRemaining(appData.exams.math, 1);
+      const infRem = calcLessonsRemaining(appData.exams.info, 1);
+
+      const subjectKeys = Array.from(new Set([
+        'russian', 'info',
+        ...Object.keys(appData.customSubjects || {}),
+        ...Object.keys(appData.historicalSolved || {}),
+        ...Object.keys(stats.doneBySubject || {})
+      ])).sort((a, b) => {
+        if (a === 'russian') return -1;
+        if (b === 'russian') return 1;
+        if (a === 'info') return -1;
+        if (b === 'info') return 1;
+        return a.localeCompare(b);
+      });
+
+      const totalsList = subjectKeys.map(key => {
+        const hist = appData.historicalSolved?.[key] || 0;
+        const todayCount = stats.doneBySubject?.[key] || 0;
+        return { key, total: hist + todayCount };
+      });
+      const totalAll = totalsList.reduce((sum, item) => sum + item.total, 0);
+
+      const compactSubjectsHtml = totalsList.map(item => {
+        const meta = getSubjectMeta(item.key);
+        const shortName = item.key === 'info' ? 'Информ.' : meta.short;
+        return `
+          <div class="flex items-center justify-between text-xs">
+            <span class="flex items-center gap-1.5 truncate" style="color: var(--text-secondary)">
+              <span class="w-2 h-2 rounded-full shrink-0" style="background: ${meta.color}"></span>
+              <span class="truncate">${escapeHtml(shortName)}</span>
+            </span>
+            <span class="font-bold" style="color: ${meta.color}">${item.total}</span>
+          </div>
+        `;
+      }).join('');
+
+      // Calendar Grid
+      const year = ui.calendarViewYear;
+      const month = ui.calendarViewMonth;
+      const firstDay = new Date(year, month, 1);
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const leadingEmpty = (firstDay.getDay() + 6) % 7;
+
+      let cellsHtml = '';
+      for (let i = 0; i < leadingEmpty; i++) cellsHtml += `<div></div>`;
+      for (let d = 1; d <= daysInMonth; d++) {
+        const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const isToday = iso === todayISO;
+        const log = appData.dayLogs?.[iso];
+        const status = isToday ? todayStatus : (log?.status || 'none');
+        const notesObj = isToday ? (appData.todayNotes || {}) : (log?.notes || {});
+        const hasNote = Object.values(notesObj).some(v => v && v.trim());
+
+        let cls = 'hover:bg-white/5';
+        let textStyle = 'color: var(--text-secondary)';
+        let penColor = '#ff9f0a';
+        if (status === 'green') { cls = 'bg-emerald-500 text-white font-bold shadow-sm'; textStyle = ''; penColor = '#ffffff'; }
+        else if (status === 'yellow') { cls = 'bg-amber-400 text-black font-bold'; textStyle = ''; penColor = '#1c1c1e'; }
+        else if (status === 'red') { cls = 'bg-red-500 text-white font-bold'; textStyle = ''; penColor = '#ffffff'; }
+        const todayRing = isToday ? 'ring-2 ring-blue-500 font-bold' : '';
+
+        cellsHtml += `
+          <button onclick="openDayDetailModal('${iso}')"
+            class="relative h-10 rounded-xl flex items-center justify-center text-xs transition active:scale-95 ${cls} ${todayRing}"
+            style="${textStyle}">
+            <span>${d}</span>
+            ${hasNote ? `
+              <svg class="w-3 h-3 absolute top-1 right-1 opacity-95" style="color: ${penColor}" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
+              </svg>
+            ` : ''}
+          </button>
+        `;
+      }
+
+      // Mock Exams
+      const mocks = appData.mockExams || [];
+      const mockSummaryHtml = ['russian', 'math', 'info'].map(subj => {
+        const meta = getSubjectMeta(subj);
+        const list = mocks.filter(m => m.subject === subj);
+        const latest = list[list.length - 1];
+        const prev = list.length > 1 ? list[list.length - 2] : null;
+        const goal = appData.mockGoals?.[subj] || 85;
+        const diff = (latest && prev) ? latest.score - prev.score : null;
+        const diffBadge = diff !== null ? `<span class="text-[11px] font-bold ${diff >= 0 ? 'text-emerald-400' : 'text-red-400'}">${diff >= 0 ? '+' + diff : diff}</span>` : '';
+        const pct = latest ? Math.min(100, Math.round((latest.score / goal) * 100)) : 0;
+        return `
+          <div class="ios-card-elevated p-3 space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background: ${meta.color}"></span>${escapeHtml(meta.short)}</span>
+              <div class="flex items-center gap-1.5">
+                ${latest ? `<span class="font-extrabold" style="color: ${meta.color}">${latest.score}</span>${diffBadge}` : `<span style="color: var(--text-tertiary)">нет</span>`}
+                <span class="text-[11px]" style="color: var(--text-tertiary)">/ ${goal}</span>
+              </div>
+            </div>
+            <div class="w-full h-1.5 rounded-full overflow-hidden" style="background: var(--square-empty)">
+              <div class="h-full rounded-full" style="width: ${pct}%; background: ${meta.color}"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const mockHistoryHtml = mocks.length === 0
+        ? `<div class="text-xs text-center py-1" style="color: var(--text-tertiary)">Пока нет записанных пробников</div>`
+        : `<div class="space-y-1.5 pt-1">
+            <div class="text-[10px] font-bold uppercase tracking-wider" style="color: var(--text-tertiary)">История</div>
+            ${[...mocks].reverse().map(m => {
+              const meta = getSubjectMeta(m.subject);
+              return `
+                <div class="flex items-center justify-between text-xs py-1.5 border-b last:border-b-0" style="border-color: var(--border-subtle)">
+                  <div class="min-w-0 pr-2">
+                    <span class="font-semibold" style="color: ${meta.color}">${escapeHtml(meta.short)}</span>
+                    <span class="text-[11px] ml-1.5" style="color: var(--text-secondary)">${formatDayMonthRu(m.dateISO)}</span>
+                    ${m.note ? `<div class="text-[11px] truncate" style="color: var(--text-tertiary)">${escapeHtml(m.note)}</div>` : ''}
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="font-extrabold">${m.score}</span>
+                    <button onclick="deleteMockExam('${m.id}')" class="text-xs text-red-400 opacity-70 hover:opacity-100">✕</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>`;
+
+      return `
+        <div class="tab-animate space-y-5">
+          <div>
+            <h1 class="text-3xl font-extrabold tracking-tight">Прогресс</h1>
+            <p class="text-xs mt-1" style="color: var(--text-secondary)">Статистика, календарь, заметки и время в подготовке</p>
+          </div>
+
+          <!-- Top Metrics Row -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="ios-card p-5 flex flex-col justify-between">
+              <div class="text-xs font-semibold" style="color: var(--text-secondary)">Серия дней</div>
+              <div class="text-4xl font-extrabold my-2 flex items-baseline gap-2">
+                <span>${streak}</span><span class="text-xl">🔥</span>
+              </div>
+              <div class="text-xs font-medium" style="color: var(--text-tertiary)">Рекорд: ${bestStreak} дн.</div>
+            </div>
+
+            <div class="ios-card p-5 flex flex-col justify-between">
+              <div class="flex items-baseline justify-between gap-2">
+                <div class="text-xs font-semibold" style="color: var(--text-secondary)">Всего решено</div>
+                <div class="text-3xl font-extrabold text-emerald-400 leading-none">${totalAll}</div>
+              </div>
+              <div class="space-y-1 mt-3 pt-2.5 border-t" style="border-color: var(--border-subtle)">
+                ${compactSubjectsHtml}
+              </div>
+            </div>
+
+            <div class="ios-card p-5 flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold" style="color: var(--text-secondary)">Проведено в подготовке</span>
+                <span class="text-lg">⏱️</span>
+              </div>
+              <div class="text-3xl font-extrabold my-2 leading-tight" id="soloTotalLabel">${formatHumanDuration(totalSoloSec)}</div>
+              <div class="text-xs font-medium" style="color: var(--text-secondary)">
+                Сегодня: <span class="font-bold text-blue-400" id="soloTodayLabel">${formatHumanDuration(todaySoloSec)}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Main 2-Column Grid -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <!-- Smart Calendar -->
+            <div class="lg:col-span-7 ios-card p-5">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div class="flex items-center gap-2">
+                  <button onclick="shiftCalendarMonth(-1)" class="w-8 h-8 rounded-xl ios-card-elevated hover:brightness-110 font-bold">‹</button>
+                  <span class="text-sm font-bold min-w-[130px] text-center">${MONTHS_RU[month]} ${year}</span>
+                  <button onclick="shiftCalendarMonth(1)" class="w-8 h-8 rounded-xl ios-card-elevated hover:brightness-110 font-bold">›</button>
+                </div>
+                <div class="flex items-center gap-3 text-[11px]" style="color: var(--text-secondary)">
+                  <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>Ок</span>
+                  <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Ув.</span>
+                  <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span>Нет</span>
+                </div>
+              </div>
+              <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold mb-2" style="color: var(--text-tertiary)">
+                <div>Пн</div><div>Вт</div><div>Ср</div><div>Чт</div><div>Пт</div><div>Сб</div><div>Вс</div>
+              </div>
+              <div class="grid grid-cols-7 gap-1.5">${cellsHtml}</div>
+              <div class="text-xs mt-3 text-center" style="color: var(--text-tertiary)">Нажми на любой день для подробной сводки и заметок</div>
+            </div>
+
+            <!-- Countdown + Collapsible Mocks -->
+            <div class="lg:col-span-5 space-y-4">
+              <div class="ios-card p-5 space-y-3">
+                <div class="text-xs font-bold uppercase tracking-wider" style="color: var(--text-secondary)">До ЕГЭ осталось</div>
+
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+                    <div>
+                      <div class="text-sm font-semibold">Русский язык</div>
+                      <div class="text-xs" style="color: var(--text-secondary)">${formatDayMonthRu(appData.exams.russian)}</div>
+                    </div>
+                  </div>
+                  <div class="text-right">
+                    <div class="text-sm font-bold text-blue-400">${rusRem.days} дн.</div>
+                    <div class="text-xs" style="color: var(--text-secondary)">${rusRem.lessons} зан.</div>
+                  </div>
+                </div>
+
+                <div class="border-t" style="border-color: var(--border-subtle)"></div>
+
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                    <div>
+                      <div class="text-sm font-semibold">Математика (профиль)</div>
+                      <div class="text-xs" style="color: var(--text-secondary)">${formatDayMonthRu(appData.exams.math)}</div>
+                    </div>
+                  </div>
+                  <div class="text-sm font-bold text-amber-400">${mathRem.days} дн.</div>
+                </div>
+
+                <div class="border-t" style="border-color: var(--border-subtle)"></div>
+
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-purple-500"></span>
+                    <div>
+                      <div class="text-sm font-semibold">Информатика</div>
+                      <div class="text-xs" style="color: var(--text-secondary)">${formatDayMonthRu(appData.exams.info)}</div>
+                    </div>
+                  </div>
+                  <div class="text-right">
+                    <div class="text-sm font-bold text-purple-400">${infRem.days} дн.</div>
+                    <div class="text-xs" style="color: var(--text-secondary)">${infRem.lessons} зан.</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Collapsible Mocks -->
+              <div class="ios-card overflow-hidden">
+                <button onclick="toggleMocksExpanded()" class="w-full p-4 flex items-center justify-between hover:brightness-110 transition">
+                  <div class="flex items-center gap-2.5">
+                    <span>📝</span>
+                    <span class="text-sm font-bold">Пробники</span>
+                    <span class="text-xs" style="color: var(--text-secondary)">${mocks.length > 0 ? `(${mocks.length})` : '• свернуто'}</span>
+                  </div>
+                  <span class="text-xs font-bold" style="color: var(--text-secondary)">${appData.mocksExpanded ? '▲' : '▼'}</span>
+                </button>
+                ${appData.mocksExpanded ? `
+                  <div class="px-4 pb-4 space-y-3 border-t pt-3" style="border-color: var(--border-subtle)">
+                    <div class="flex items-center justify-between">
+                      <button onclick="openMockGoalsModal()" class="text-xs font-semibold text-blue-400 hover:underline">Настроить цели</button>
+                      <button onclick="openAddMockModal()" class="px-3 py-1 rounded-xl bg-blue-500/15 text-blue-400 text-xs font-bold">+ Пробник</button>
+                    </div>
+                    <div class="space-y-2">${mockSummaryHtml}</div>
+                    ${mockHistoryHtml}
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // TAB 4: SETTINGS VIEW (INCLUDING GITHUB GIST SYNC)
+    // =========================================================================
+    function renderSettingsTab() {
+      const defRus = appData.defaultNorms?.russian || 10;
+      const defInf = appData.defaultNorms?.info || 8;
+      const hasToken = Boolean(getGitHubToken());
+
+      return `
+        <div class="tab-animate space-y-5">
+          <div>
+            <h1 class="text-3xl font-extrabold tracking-tight">Настройки</h1>
+            <p class="text-xs mt-1" style="color: var(--text-secondary)">Облачная синхронизация, нормы, даты ЕГЭ и бэкап</p>
+          </div>
+
+          <!-- Cloud Sync Card (Full Width) -->
+          <div class="ios-card p-5 space-y-4 border-blue-500/30">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <span class="text-xl">☁️</span>
+                <div>
+                  <h2 class="text-base font-bold">Синхронизация ПК ↔ iPhone (GitHub)</h2>
+                  <p class="text-xs" style="color: var(--text-secondary)">Данные автоматически сохраняются в твой приватный Gist</p>
+                </div>
+              </div>
+              <span id="settingsSyncBadge" class="px-3 py-1 rounded-full text-xs font-bold ${hasToken ? 'bg-emerald-500/15 text-emerald-400' : 'ios-card-elevated'}">
+                ${escapeHtml(syncState.lastSyncText)}
+              </span>
+            </div>
+
+            ${hasToken ? `
+              <div class="flex flex-wrap items-center gap-2.5">
+                <button onclick="syncNow('auto', true)" class="px-4 py-2.5 rounded-2xl bg-blue-500 hover:bg-blue-600 text-white text-xs font-bold transition">
+                  🔄 Синхронизировать сейчас
+                </button>
+                <button onclick="disconnectGitHubSync()" class="px-4 py-2.5 rounded-2xl bg-red-500/15 text-red-400 hover:bg-red-500/25 text-xs font-bold transition">
+                  Отключить токен на этом ПК
+                </button>
+              </div>
+            ` : `
+              <div class="space-y-3">
+                <div class="flex flex-col sm:flex-row gap-2.5">
+                  <input id="githubTokenInput" type="password" placeholder="Вставь GitHub Personal Access Token (ghp_...)" class="ios-input flex-1" />
+                  <button onclick="saveGitHubTokenFromSettings()" class="px-5 py-2.5 rounded-2xl bg-blue-500 hover:bg-blue-600 text-white text-xs font-bold shrink-0 transition">
+                    Подключить
+                  </button>
+                </div>
+                <p class="text-xs leading-relaxed" style="color: var(--text-secondary)">
+                  Создай токен на GitHub (<strong>Settings → Developer settings → Personal access tokens → Tokens (classic)</strong>) с одной галочкой <strong><code>gist</code></strong> и вставь его сюда и в приложение на iPhone. Токен хранится только локально на твоём устройстве.
+                </p>
+              </div>
+            `}
+          </div>
+
+          <!-- 2-Column Settings Grid -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+            <!-- Left Column -->
+            <div class="space-y-5">
+              <!-- Default Norms -->
+              <div class="ios-card p-5 space-y-3.5">
+                <div class="text-xs font-bold uppercase tracking-wider" style="color: var(--text-secondary)">Норма заданий по умолчанию</div>
+                <div class="flex items-center justify-between">
+                  <span class="text-sm font-medium">Русский язык</span>
+                  <div class="flex items-center gap-2">
+                    <button onclick="changeDefaultNorm('russian', -1)" class="w-8 h-8 rounded-xl ios-card-elevated font-bold hover:brightness-110">−</button>
+                    <span class="w-8 text-center font-extrabold text-blue-400">${defRus}</span>
+                    <button onclick="changeDefaultNorm('russian', 1)" class="w-8 h-8 rounded-xl ios-card-elevated font-bold hover:brightness-110">+</button>
+                  </div>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-sm font-medium">Информатика</span>
+                  <div class="flex items-center gap-2">
+                    <button onclick="changeDefaultNorm('info', -1)" class="w-8 h-8 rounded-xl ios-card-elevated font-bold hover:brightness-110">−</button>
+                    <span class="w-8 text-center font-extrabold text-purple-400">${defInf}</span>
+                    <button onclick="changeDefaultNorm('info', 1)" class="w-8 h-8 rounded-xl ios-card-elevated font-bold hover:brightness-110">+</button>
+                  </div>
+                </div>
+                <button onclick="applyDefaultNormsToWeek()" class="w-full py-2.5 rounded-2xl bg-blue-500/15 text-blue-400 hover:bg-blue-500/25 font-bold text-xs transition">
+                  Применить ко всем учебным дням недели
+                </button>
+              </div>
+
+              <!-- Exam Dates -->
+              <div class="ios-card p-5 space-y-3.5">
+                <div class="text-xs font-bold uppercase tracking-wider" style="color: var(--text-secondary)">Даты экзаменов ЕГЭ</div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-sm font-medium">Русский язык</span>
+                  <input type="date" value="${appData.exams.russian}" onchange="updateExamDate('russian', this.value)" class="ios-input !w-44 !py-1.5 text-xs" />
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-sm font-medium">Математика (профиль)</span>
+                  <input type="date" value="${appData.exams.math}" onchange="updateExamDate('math', this.value)" class="ios-input !w-44 !py-1.5 text-xs" />
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-sm font-medium">Информатика</span>
+                  <input type="date" value="${appData.exams.info}" onchange="updateExamDate('info', this.value)" class="ios-input !w-44 !py-1.5 text-xs" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Column -->
+            <div class="space-y-5">
+              <!-- Theme + iPhone Notification Preferences -->
+              <div class="ios-card p-5 space-y-3.5">
+                <div class="text-xs font-bold uppercase tracking-wider" style="color: var(--text-secondary)">Внешний вид и уведомления iPhone</div>
+                <div class="flex items-center justify-between">
+                  <div>
+                    <div class="text-sm font-semibold">Тёмная тема</div>
+                    <div class="text-[11px]" style="color: var(--text-secondary)">Синхронизируется между устройствами</div>
+                  </div>
+                  <div onclick="toggleTheme()" class="ios-switch ${appData.theme === 'dark' ? 'on' : ''}"></div>
+                </div>
+                <div class="border-t pt-3 flex items-center justify-between" style="border-color: var(--border-subtle)">
+                  <span class="text-sm font-medium">За 30 мин до репетитора</span>
+                  <div onclick="toggleNotifSetting('tutor30')" class="ios-switch ${appData.notifications.tutor30 ? 'on' : ''}"></div>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-sm font-medium">За 15 мин до репетитора</span>
+                  <div onclick="toggleNotifSetting('tutor15')" class="ios-switch ${appData.notifications.tutor15 ? 'on' : ''}"></div>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-sm font-medium">За 10 мин до подготовки (с временем)</span>
+                  <div onclick="toggleNotifSetting('prep10')" class="ios-switch ${appData.notifications.prep10 ? 'on' : ''}"></div>
+                </div>
+                <div class="border-t pt-3 space-y-2.5" style="border-color: var(--border-subtle)">
+                  <div class="flex items-center justify-between">
+                    <span class="text-sm font-medium">Вечерний пуш (если есть долг)</span>
+                    <div onclick="toggleNotifSetting('eveningEnabled')" class="ios-switch ${appData.notifications.eveningEnabled ? 'on' : ''}"></div>
+                  </div>
+                  ${appData.notifications.eveningEnabled ? `
+                    <div class="flex items-center justify-between">
+                      <span class="text-xs" style="color: var(--text-secondary)">Время напоминания</span>
+                      <input type="time" value="${appData.notifications.eveningTime || '20:00'}" onchange="updateEveningTime(this.value)" class="ios-input !w-28 !py-1.5 text-xs text-center font-bold" />
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+
+              <!-- Backup -->
+              <div class="ios-card p-5 space-y-3">
+                <div class="text-xs font-bold uppercase tracking-wider" style="color: var(--text-secondary)">Сохранность данных (Бэкап)</div>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <button onclick="exportBackup()" class="py-3 rounded-2xl ios-card-elevated hover:brightness-110 font-semibold text-xs text-blue-400 transition">⬇ Экспорт (.json)</button>
+                  <button onclick="triggerImportBackup()" class="py-3 rounded-2xl ios-card-elevated hover:brightness-110 font-semibold text-xs text-emerald-400 transition">⬆ Импорт (.json)</button>
+                </div>
+                <button onclick="openResetConfirmModal()" class="w-full py-2.5 rounded-2xl bg-red-500/10 hover:bg-red-500/20 text-red-400 font-semibold text-xs transition">
+                  Сбросить все данные
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // NAVIGATION & INITIALIZATION
+    // =========================================================================
+    function switchTab(tab) {
+      if (ui.activeTab === tab) return;
+      ui.activeTab = tab;
+      saveUIState();
+      renderApp(true);
+    }
+
+    function updateNavUI() {
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === ui.activeTab;
+        if (active) {
+          btn.style.background = 'rgba(10, 132, 255, 0.16)';
+          btn.style.color = '#0a84ff';
+        } else {
+          btn.style.background = 'transparent';
+          btn.style.color = 'var(--text-secondary)';
+        }
+      });
+
+      document.querySelectorAll('.mobile-tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === ui.activeTab;
+        btn.style.color = active ? '#0a84ff' : 'var(--text-tertiary)';
+      });
+    }
+
+    function renderApp(scrollTop = false) {
+      const main = document.getElementById('mainContent');
+      if (ui.activeTab === 'today') main.innerHTML = renderTodayTab();
+      else if (ui.activeTab === 'week') main.innerHTML = renderWeekTab();
+      else if (ui.activeTab === 'progress') main.innerHTML = renderProgressTab();
+      else if (ui.activeTab === 'settings') main.innerHTML = renderSettingsTab();
+
+      updateNavUI();
+      updateSyncIndicators();
+      if (scrollTop) window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    window.onload = function () {
+      checkDayRollover();
+      applyTheme();
+      renderApp(true);
+      if (getGitHubToken()) {
+        syncNow('auto', false);
+      }
+    };
+  </script>
+</body>
+</html>
