@@ -1018,16 +1018,22 @@
         if (a && !b) merged.dayLogs[iso] = a;
         else if (!a && b) merged.dayLogs[iso] = b;
         else if (a && b) {
-          const solved = {};
-          new Set([...Object.keys(a.solvedBySubject || {}), ...Object.keys(b.solvedBySubject || {})]).forEach(k => {
-            solved[k] = Math.max(a.solvedBySubject?.[k] || 0, b.solvedBySubject?.[k] || 0);
-          });
-          merged.dayLogs[iso] = {
-            status: (statusRank[a.status] || 0) >= (statusRank[b.status] || 0) ? a.status : b.status,
-            soloSeconds: Math.max(a.soloSeconds || 0, b.soloSeconds || 0),
-            solvedBySubject: solved,
-            notes: Object.assign({}, older.dayLogs?.[iso]?.notes || {}, newer.dayLogs?.[iso]?.notes || {})
-          };
+          const aEd = Number(a.editedAt) || 0;
+          const bEd = Number(b.editedAt) || 0;
+          if (aEd > 0 || bEd > 0) {
+            merged.dayLogs[iso] = aEd >= bEd ? a : b;
+          } else {
+            const solved = {};
+            new Set([...Object.keys(a.solvedBySubject || {}), ...Object.keys(b.solvedBySubject || {})]).forEach(k => {
+              solved[k] = Math.max(a.solvedBySubject?.[k] || 0, b.solvedBySubject?.[k] || 0);
+            });
+            merged.dayLogs[iso] = {
+              status: (statusRank[a.status] || 0) >= (statusRank[b.status] || 0) ? a.status : b.status,
+              soloSeconds: Math.max(a.soloSeconds || 0, b.soloSeconds || 0),
+              solvedBySubject: solved,
+              notes: Object.assign({}, older.dayLogs?.[iso]?.notes || {}, newer.dayLogs?.[iso]?.notes || {})
+            };
+          }
         }
       });
 
@@ -1043,57 +1049,61 @@
       allNoteKeys.forEach(subj => {
         const lTs = Number(local.todayNotesUpdatedAt?.[subj]) || (local.todayNotes?.[subj] ? 1 : 0);
         const rTs = Number(remote.todayNotesUpdatedAt?.[subj]) || (remote.todayNotes?.[subj] ? 1 : 0);
-        const winner = lTs >= rTs ? local : remote;
         const winTs = Math.max(lTs, rTs);
         if (winTs > 0) merged.todayNotesUpdatedAt[subj] = winTs;
-        if (winner.todayNotes?.[subj]) merged.todayNotes[subj] = winner.todayNotes[subj];
+        const winText = lTs >= rTs ? local.todayNotes?.[subj] : remote.todayNotes?.[subj];
+        if (winText && String(winText).trim()) merged.todayNotes[subj] = winText;
       });
 
-      // 7. Merge mockExams (union by ID, sorted by date)
-      const mockById = new Map();
-      (older.mockExams || []).forEach(m => mockById.set(m.id, m));
-      (newer.mockExams || []).forEach(m => mockById.set(m.id, m));
-      merged.mockExams = Array.from(mockById.values()).sort((a, b) => (a.dateISO || '').localeCompare(b.dateISO || ''));
+      // 7. Merge mockExams (union by id)
+      const mockById = {};
+      (older.mockExams || []).forEach(m => { if (m && m.id) mockById[m.id] = m; });
+      (newer.mockExams || []).forEach(m => { if (m && m.id) mockById[m.id] = m; });
+      merged.mockExams = Object.values(mockById).sort((a, b) => String(a.dateISO || '').localeCompare(String(b.dateISO || '')));
 
-      // 8. Merge studyBlocks & tasks per-task by updatedAt + delta stopwatch accumulation
-      const baseSecMap = (syncBase && syncBase.blockSec) ? syncBase.blockSec : {};
+      // 8. Merge studyBlocks, per-task statuses, bonus tasks & legacy block timers
+      const baseSecMap = (syncBase && syncBase.blockSec) || {};
       for (let d = 0; d < 7; d++) {
         const key = String(d);
-        const newerBlocks = newer.studyBlocks[key] || [];
-        const olderBlocks = older.studyBlocks[key] || [];
-        const olderById = new Map(olderBlocks.map(b => [b.id, b]));
-        const newerById = new Map(newerBlocks.map(b => [b.id, b]));
+        const newerBlocks = newer.studyBlocks?.[key] || [];
+        const olderBlocks = older.studyBlocks?.[key] || [];
+        const localBlocks = local.studyBlocks?.[key] || [];
+        const remoteBlocks = remote.studyBlocks?.[key] || [];
+        const olderById = Object.fromEntries(olderBlocks.map(b => [b.id, b]));
 
         const resultBlocks = newerBlocks.map(nb => {
-          const ob = olderById.get(nb.id);
-          if (!ob) return JSON.parse(JSON.stringify(nb));
+          const ob = olderById[nb.id];
+          if (!ob) return nb;
+          const lb = localBlocks.find(b => b.id === nb.id) || nb;
+          const rb = remoteBlocks.find(b => b.id === nb.id) || ob;
 
-          const lb = (local.studyBlocks[key] || []).find(x => x.id === nb.id) || nb;
-          const rb = (remote.studyBlocks[key] || []).find(x => x.id === nb.id) || ob;
-
-          // Merge base tasks by index / id using per-task updatedAt
-          const nBase = nb.tasks.filter(t => !t.isBonus);
-          const oBase = ob.tasks.filter(t => !t.isBonus);
-          const oBaseById = new Map(oBase.map(t => [t.id, t]));
+          // Base tasks: keep the more recently updated status per task
+          const nBase = (nb.tasks || []).filter(t => !t.isBonus);
+          const oBase = (ob.tasks || []).filter(t => !t.isBonus);
+          const oBaseById = Object.fromEntries(oBase.map(t => [t.id, t]));
 
           const mergedBase = nBase.map((nt, idx) => {
-            const ot = oBaseById.get(nt.id) || oBase[idx];
-            if (!ot) return { ...nt };
+            const ot = oBaseById[nt.id] || oBase[idx];
+            if (!ot) return nt;
             const nTs = Number(nt.updatedAt) || (nt.status !== 'empty' ? 1 : 0);
             const oTs = Number(ot.updatedAt) || (ot.status !== 'empty' ? 1 : 0);
-            if (oTs > nTs) return { ...nt, status: ot.status, updatedAt: oTs };
-            return { ...nt, updatedAt: nTs };
+            if (oTs > nTs) {
+              return { id: nt.id, status: ot.status, isBonus: false, updatedAt: oTs };
+            }
+            return { id: nt.id, status: nt.status, isBonus: false, updatedAt: nTs };
           });
 
-          // Merge bonus tasks (union by id, respecting deletedTaskIds)
-          const bonusMap = new Map();
-          [...ob.tasks.filter(t => t.isBonus), ...nb.tasks.filter(t => t.isBonus)].forEach(bt => {
-            if (!mergedDeleted[bt.id]) {
-              bonusMap.set(bt.id, { ...bt });
+          // Bonus tasks: union excluding explicitly deleted ones
+          const seenBonus = new Set();
+          const bonusOrdered = [];
+          [...(ob.tasks || []).filter(t => t.isBonus), ...(nb.tasks || []).filter(t => t.isBonus)].forEach(bt => {
+            if (!mergedDeleted[bt.id] && !seenBonus.has(bt.id)) {
+              seenBonus.add(bt.id);
+              bonusOrdered.push(bt);
             }
           });
 
-          // Merge stopwatch accurately
+          // Legacy per-block stopwatch merge
           const lSec = Number(lb.timerAccumulatedSec) || 0;
           const rSec = Number(rb.timerAccumulatedSec) || 0;
           const baseSec = Number(baseSecMap[nb.id]) || 0;
@@ -1101,12 +1111,9 @@
           const rTimerTs = Number(rb.timerUpdatedAt) || 0;
 
           let mergedSec = Math.max(lSec, rSec);
-          if (lSec === 0 && lTimerTs > rTimerTs && lTimerTs > 0) {
-            mergedSec = 0; // explicit reset on local
-          } else if (rSec === 0 && rTimerTs > lTimerTs && rTimerTs > 0) {
-            mergedSec = 0; // explicit reset on remote
-          } else if (lSec > baseSec && rSec > baseSec && baseSec >= 0) {
-            // Both devices accumulated offline timer sessions -> add both deltas!
+          if (lSec === 0 && lTimerTs > rTimerTs && lTimerTs > 0) mergedSec = 0;
+          else if (rSec === 0 && rTimerTs > lTimerTs && rTimerTs > 0) mergedSec = 0;
+          else if (lSec > baseSec && rSec > baseSec && baseSec >= 0) {
             mergedSec = baseSec + (lSec - baseSec) + (rSec - baseSec);
           }
 
@@ -1114,14 +1121,14 @@
           if (lb.timerStartedAt != null && rb.timerStartedAt != null) {
             mergedStartedAt = Math.min(lb.timerStartedAt, rb.timerStartedAt);
           } else if (lTimerTs >= rTimerTs) {
-            mergedStartedAt = lb.timerStartedAt ?? null;
+            mergedStartedAt = lb.timerStartedAt;
           } else {
-            mergedStartedAt = rb.timerStartedAt ?? null;
+            mergedStartedAt = rb.timerStartedAt;
           }
 
           return {
             ...nb,
-            tasks: [...mergedBase, ...Array.from(bonusMap.values())],
+            tasks: [...mergedBase, ...bonusOrdered],
             timerAccumulatedSec: mergedSec,
             timerStartedAt: mergedStartedAt,
             timerUpdatedAt: Math.max(lTimerTs, rTimerTs)
@@ -1142,20 +1149,16 @@
       const rGlobTs = Number(remote.todayStopwatchUpdatedAt) || 0;
 
       let mergedSavedSec = Math.max(lSavedSec, rSavedSec);
-      if (lSavedSec === 0 && lGlobTs > rGlobTs && lGlobTs > 0 && lGlobSec === 0) {
-        mergedSavedSec = 0;
-      } else if (rSavedSec === 0 && rGlobTs > lGlobTs && rGlobTs > 0 && rGlobSec === 0) {
-        mergedSavedSec = 0;
-      } else if (lSavedSec > baseSavedSec && rSavedSec > baseSavedSec && baseSavedSec >= 0) {
+      if (lSavedSec === 0 && lGlobTs > rGlobTs && lGlobTs > 0 && lGlobSec === 0) mergedSavedSec = 0;
+      else if (rSavedSec === 0 && rGlobTs > lGlobTs && rGlobTs > 0 && rGlobSec === 0) mergedSavedSec = 0;
+      else if (lSavedSec > baseSavedSec && rSavedSec > baseSavedSec && baseSavedSec >= 0) {
         mergedSavedSec = baseSavedSec + (lSavedSec - baseSavedSec) + (rSavedSec - baseSavedSec);
       }
 
       let mergedGlobSec = Math.max(lGlobSec, rGlobSec);
-      if (lGlobSec === 0 && lGlobTs > rGlobTs && lGlobTs > 0) {
-        mergedGlobSec = 0;
-      } else if (rGlobSec === 0 && rGlobTs > lGlobTs && rGlobTs > 0) {
-        mergedGlobSec = 0;
-      } else if (lGlobSec > baseGlobSec && rGlobSec > baseGlobSec && baseGlobSec >= 0) {
+      if (lGlobSec === 0 && lGlobTs > rGlobTs && lGlobTs > 0) mergedGlobSec = 0;
+      else if (rGlobSec === 0 && rGlobTs > lGlobTs && rGlobTs > 0) mergedGlobSec = 0;
+      else if (lGlobSec > baseGlobSec && rGlobSec > baseGlobSec && baseGlobSec >= 0) {
         mergedGlobSec = baseGlobSec + (lGlobSec - baseGlobSec) + (rGlobSec - baseGlobSec);
       }
 
@@ -1163,9 +1166,9 @@
       if (local.todayStopwatchStartedAt != null && remote.todayStopwatchStartedAt != null) {
         mergedGlobStartedAt = Math.min(local.todayStopwatchStartedAt, remote.todayStopwatchStartedAt);
       } else if (lGlobTs >= rGlobTs) {
-        mergedGlobStartedAt = local.todayStopwatchStartedAt ?? null;
+        mergedGlobStartedAt = local.todayStopwatchStartedAt;
       } else {
-        mergedGlobStartedAt = remote.todayStopwatchStartedAt ?? null;
+        mergedGlobStartedAt = remote.todayStopwatchStartedAt;
       }
 
       merged.todaySavedSoloSec = mergedSavedSec;
@@ -1178,130 +1181,116 @@
       return merged;
     }
 
-    function setSyncUIStatus(status, subtitle, errorMsg = '') {
-      syncState.status = status;
-      syncState.lastSyncText = subtitle;
-      syncState.lastError = errorMsg;
-      updateSyncIndicators();
+    function clockNowStr() {
+      const d = new Date();
+      return [d.getHours(), d.getMinutes(), d.getSeconds()].map(v => String(v).padStart(2, '0')).join(':');
     }
 
     function updateSyncIndicators() {
-      const dotColors = {
+      const hasToken = Boolean(getGitHubToken());
+      if (!hasToken) {
+        syncState.status = 'disconnected';
+        syncState.lastSyncText = 'Не подключено';
+      } else if (!navigator.onLine && syncState.status !== 'offline') {
+        syncState.status = 'offline';
+        syncState.lastSyncText = 'Офлайн • сохранено локально';
+      }
+
+      const dotColorMap = {
         disconnected: 'bg-zinc-500',
         offline: 'bg-amber-400',
         syncing: 'bg-blue-400 pulse-dot',
         synced: 'bg-emerald-400',
         error: 'bg-red-500'
       };
-      const dotClass = dotColors[syncState.status] || 'bg-zinc-500';
+      const dotCls = dotColorMap[syncState.status] || 'bg-zinc-500';
 
-      const sDot = document.getElementById('syncStatusDot');
-      const sSub = document.getElementById('syncStatusSubtitle');
+      const dot = document.getElementById('syncStatusDot');
+      const sub = document.getElementById('syncStatusSubtitle');
       const mDot = document.getElementById('mobileSyncDot');
-      const mTxt = document.getElementById('mobileSyncText');
+      const mText = document.getElementById('mobileSyncText');
+      const badge = document.getElementById('settingsSyncBadge');
 
-      if (sDot) sDot.className = `w-2 h-2 rounded-full ${dotClass}`;
-      if (sSub) sSub.textContent = syncState.lastSyncText;
-      if (mDot) mDot.className = `w-2 h-2 rounded-full ${dotClass}`;
-      if (mTxt) {
-        mTxt.textContent = syncState.status === 'synced' ? 'Синхро ✓'
-          : syncState.status === 'syncing' ? 'Синхро…'
-          : syncState.status === 'offline' ? 'Офлайн'
-          : syncState.status === 'error' ? 'Ошибка'
-          : 'Облако';
-      }
+      if (dot) dot.className = `w-2 h-2 rounded-full ${dotCls}`;
+      if (sub) sub.textContent = syncState.lastSyncText;
+      if (mDot) mDot.className = `w-2 h-2 rounded-full ${dotCls}`;
+      if (mText) mText.textContent = hasToken ? (syncState.status === 'offline' ? 'Офлайн' : 'Облако') : 'Не подкл.';
+      if (badge) badge.textContent = syncState.lastSyncText;
+    }
 
-      // If settings tab is open, update inline status label
-      const settingsSyncBadge = document.getElementById('settingsSyncBadge');
-      if (settingsSyncBadge) {
-        settingsSyncBadge.textContent = syncState.lastSyncText;
+    function onSyncPillClick() {
+      if (!getGitHubToken()) {
+        switchTab('settings');
+      } else {
+        syncNow('auto', true);
       }
     }
 
-    function formatClockNow() {
-      const d = new Date();
-      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
-    }
-
-    async function ghRequest(path, options = {}) {
+    async function githubFetch(path, options = {}) {
       const token = getGitHubToken();
-      if (!token) throw new Error('Нет GitHub токена');
-      const res = await fetch(`https://api.github.com${path}`, {
-        ...options,
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Accept': 'application/vnd.github+json',
-          'Content-Type': 'application/json',
-          ...(options.headers || {})
-        }
-      });
+      const headers = Object.assign({
+        'Accept': 'application/vnd.github+json',
+        'Authorization': `Bearer ${token}`
+      }, options.headers || {});
+      if (options.body) headers['Content-Type'] = 'application/json';
+
+      const res = await fetch(`https://api.github.com${path}`, Object.assign({}, options, { headers, cache: 'no-store' }));
       if (!res.ok) {
-        if (res.status === 401) throw new Error('Неверный токен (401)');
-        if (res.status === 403) throw new Error('Нет прав gist у токена (403)');
-        if (res.status === 404) throw new Error('Gist не найден (404)');
-        throw new Error(`Ошибка GitHub (${res.status})`);
+        const err = new Error(
+          res.status === 401 ? 'Неверный токен (401)' :
+          res.status === 403 ? 'Нет права gist у токена (403)' :
+          res.status === 404 ? 'Gist не найден (404)' :
+          `Ошибка GitHub (${res.status})`
+        );
+        err.status = res.status;
+        throw err;
       }
       return res.json();
     }
 
     async function findOrCreateSyncGist() {
-      let gistId = getCachedGistId();
-      if (gistId) {
+      const cachedId = getCachedGistId();
+      if (cachedId) {
         try {
-          const gist = await ghRequest(`/gists/${gistId}`, { cache: 'no-store' });
-          if (gist && gist.files && gist.files[SYNC_FILENAME]) {
-            return { gistId: gist.id, remoteContent: gist.files[SYNC_FILENAME].content };
+          const gist = await githubFetch(`/gists/${cachedId}`);
+          if (gist?.files?.[SYNC_FILENAME]) {
+            return { gistId: gist.id, content: gist.files[SYNC_FILENAME].content, justCreated: false };
           }
-        } catch (e) {
-          // If 404, clear cached id and search again
-          if (String(e.message).includes('404')) {
-            localStorage.removeItem(GIST_ID_STORAGE_KEY);
-            gistId = '';
+        } catch (err) {
+          if (err.status === 404) {
+            try { localStorage.removeItem(GIST_ID_STORAGE_KEY); } catch (e) {}
           } else {
-            throw e;
+            throw err;
           }
         }
       }
 
-      // Search existing gists for ege_tracker_sync.json
-      const gists = await ghRequest('/gists?per_page=100', { cache: 'no-store' });
-      const found = Array.isArray(gists)
-        ? gists.find(g => g.files && g.files[SYNC_FILENAME])
-        : null;
-
+      const list = await githubFetch('/gists?per_page=100');
+      const found = Array.isArray(list) ? list.find(g => g.files && g.files[SYNC_FILENAME]) : null;
       if (found) {
-        localStorage.setItem(GIST_ID_STORAGE_KEY, found.id);
-        const fullGist = await ghRequest(`/gists/${found.id}`, { cache: 'no-store' });
-        return { gistId: fullGist.id, remoteContent: fullGist.files[SYNC_FILENAME].content };
+        try { localStorage.setItem(GIST_ID_STORAGE_KEY, found.id); } catch (e) {}
+        const full = await githubFetch(`/gists/${found.id}`);
+        return { gistId: full.id, content: full.files?.[SYNC_FILENAME]?.content || null, justCreated: false };
       }
 
-      // Create new secret Gist
-      if (appData.updatedAt === 0) appData.updatedAt = unixSecondsNow();
-      const created = await ghRequest('/gists', {
+      if (!appData.updatedAt) appData.updatedAt = unixSecondsNow();
+      const created = await githubFetch('/gists', {
         method: 'POST',
         body: JSON.stringify({
           description: 'ЕГЭ Трекер — облачная синхронизация (ПК + iPhone)',
           public: false,
-          files: {
-            [SYNC_FILENAME]: {
-              content: JSON.stringify(appData, null, 2)
-            }
-          }
+          files: { [SYNC_FILENAME]: { content: JSON.stringify(appData, null, 2) } }
         })
       });
-      localStorage.setItem(GIST_ID_STORAGE_KEY, created.id);
-      return { gistId: created.id, remoteContent: null, justCreated: true };
+      try { localStorage.setItem(GIST_ID_STORAGE_KEY, created.id); } catch (e) {}
+      return { gistId: created.id, content: null, justCreated: true };
     }
 
-    async function pushCurrentDataToGist(gistId) {
-      await ghRequest(`/gists/${gistId}`, {
+    async function pushDataToGist(gistId, dataObj) {
+      await githubFetch(`/gists/${gistId}`, {
         method: 'PATCH',
         body: JSON.stringify({
-          files: {
-            [SYNC_FILENAME]: {
-              content: JSON.stringify(appData, null, 2)
-            }
-          }
+          files: { [SYNC_FILENAME]: { content: JSON.stringify(dataObj, null, 2) } }
         })
       });
     }
@@ -1309,272 +1298,229 @@
     function scheduleCloudPush() {
       if (!getGitHubToken()) return;
       if (!navigator.onLine) {
-        setSyncUIStatus('offline', 'Офлайн • ждёт сеть');
+        syncState.status = 'offline';
+        syncState.lastSyncText = 'Офлайн • ждёт сеть';
+        updateSyncIndicators();
         return;
       }
       if (syncState.pushTimer) clearTimeout(syncState.pushTimer);
-      setSyncUIStatus('syncing', 'Сохранение в облако…');
+      syncState.status = 'syncing';
+      syncState.lastSyncText = 'Сохранение…';
+      updateSyncIndicators();
       syncState.pushTimer = setTimeout(() => {
         syncState.pushTimer = null;
-        syncNow('push');
-      }, 1100);
+        syncNow('push', false);
+      }, 1200);
     }
 
-    async function syncNow(mode = 'auto', showNotification = false) {
+    async function syncNow(mode = 'auto', showFeedback = false) {
       if (!getGitHubToken()) {
-        setSyncUIStatus('disconnected', 'Не подключено');
+        syncState.status = 'disconnected';
+        syncState.lastSyncText = 'Не подключено';
+        updateSyncIndicators();
         return;
       }
       if (!navigator.onLine) {
-        setSyncUIStatus('offline', 'Офлайн • сохранено локально');
-        if (showNotification) showToast('Нет интернета', 'Изменения сохранены локально и синхронизируются автоматически при появлении сети.');
+        syncState.status = 'offline';
+        syncState.lastSyncText = 'Офлайн • сохранено локально';
+        updateSyncIndicators();
+        if (showFeedback) showToast('Нет интернета', 'Изменения сохранены локально и уйдут при появлении сети.');
         return;
       }
       if (syncState.isBusy) return;
       syncState.isBusy = true;
-      setSyncUIStatus('syncing', 'Синхронизация…');
+      syncState.status = 'syncing';
+      syncState.lastSyncText = 'Синхронизация…';
+      updateSyncIndicators();
 
       try {
-        const { gistId, remoteContent, justCreated } = await findOrCreateSyncGist();
+        const { gistId, content, justCreated } = await findOrCreateSyncGist();
 
         if (justCreated) {
           saveAppData(false);
           recordSyncCheckpoint(appData);
-          setSyncUIStatus('synced', `Создано • ${formatClockNow()}`);
-          if (showNotification) showToast('Облако подключено', 'Создан секретный файл синхронизации на GitHub.');
-          syncState.isBusy = false;
+          syncState.status = 'synced';
+          syncState.lastSyncText = `Создано • ${clockNowStr()}`;
+          if (showFeedback) showToast('Облако подключено', 'Создан секретный файл синхронизации на GitHub.');
           return;
         }
 
         let remoteData = null;
-        if (remoteContent) {
-          try { remoteData = normalizeAppData(JSON.parse(remoteContent)); } catch (e) {}
+        if (content) {
+          try { remoteData = normalizeAppData(JSON.parse(content)); } catch (e) {}
         }
 
         const localTs = Number(appData.updatedAt) || 0;
-        const remoteTs = remoteData ? (Number(remoteData.updatedAt) || 0) : 0;
+        const remoteTs = Number(remoteData?.updatedAt) || 0;
         const lastSyncedAt = getLastSyncedAt();
         const isDirty = hasPendingLocalChanges();
 
         if (!remoteData) {
-          await pushCurrentDataToGist(gistId);
+          await pushDataToGist(gistId, appData);
           recordSyncCheckpoint(appData);
-          setSyncUIStatus('synced', `Отправлено • ${formatClockNow()}`);
-          syncState.isBusy = false;
+          syncState.status = 'synced';
+          syncState.lastSyncText = `Отправлено • ${clockNowStr()}`;
           return;
         }
 
-        const remoteChangedSinceSync = remoteTs > lastSyncedAt + 0.5;
-        const localChangedSinceSync = isDirty || (localTs > lastSyncedAt + 0.5 && localTs > 0);
+        const remoteChanged = remoteTs > lastSyncedAt + 0.5;
+        const localChanged = isDirty || (localTs > lastSyncedAt + 0.5 && localTs > 0);
 
         if (localTs === 0 && remoteTs > 0) {
-          // Brand-new PC connecting to existing iPhone data -> clean pull
           appData = remoteData;
           saveAppData(false);
           recordSyncCheckpoint(appData);
           applyTheme();
           renderApp(false);
-          setSyncUIStatus('synced', `Загружено • ${formatClockNow()}`);
-          if (showNotification) showToast('Данные загружены', 'Подтянута актуальная версия из облака.');
-        } else if (remoteChangedSinceSync && localChangedSinceSync) {
-          // BOTH devices edited offline independently -> smart conflict-free merge!
-          appData = mergeAppData(appData, remoteData, loadSyncBase());
+          syncState.status = 'synced';
+          syncState.lastSyncText = `Загружено • ${clockNowStr()}`;
+          if (showFeedback) showToast('Данные загружены', 'Синхронизировано с облаком.');
+        } else if (remoteChanged && localChanged) {
+          const merged = mergeAppData(appData, remoteData, loadSyncBase());
+          appData = merged;
+          await pushDataToGist(gistId, appData);
           saveAppData(false);
-          await pushCurrentDataToGist(gistId);
           recordSyncCheckpoint(appData);
           applyTheme();
           renderApp(false);
-          setSyncUIStatus('synced', `Объединено • ${formatClockNow()}`);
-          if (showNotification) showToast('Офлайн-данные объединены', 'Прогресс с ПК и телефона успешно объединён без потерь!');
+          syncState.status = 'synced';
+          syncState.lastSyncText = `Объединено • ${clockNowStr()}`;
+          if (showFeedback) showToast('Объединено', 'Офлайн-изменения с ПК и iPhone объединены без потерь.');
         } else if (remoteTs > localTs + 0.5 && !isDirty) {
-          // Only remote changed -> pull
           appData = remoteData;
           saveAppData(false);
           recordSyncCheckpoint(appData);
           applyTheme();
           renderApp(false);
-          setSyncUIStatus('synced', `Обновлено • ${formatClockNow()}`);
-          if (showNotification) showToast('Данные обновлены', 'Подгружена свежая версия с iPhone / облака.');
-        } else if (localChangedSinceSync || mode === 'push' || localTs > remoteTs + 0.5) {
-          // Only local changed -> push
-          await pushCurrentDataToGist(gistId);
+          syncState.status = 'synced';
+          syncState.lastSyncText = `Обновлено • ${clockNowStr()}`;
+          if (showFeedback) showToast('Обновлено', 'Подтянуты свежие данные из облака.');
+        } else if (localChanged || mode === 'push' || localTs > remoteTs + 0.5) {
+          await pushDataToGist(gistId, appData);
           recordSyncCheckpoint(appData);
-          setSyncUIStatus('synced', `Сохранено • ${formatClockNow()}`);
-          if (showNotification) showToast('Синхронизировано', 'Твои данные отправлены в облако.');
+          syncState.status = 'synced';
+          syncState.lastSyncText = `Сохранено • ${clockNowStr()}`;
+          if (showFeedback) showToast('Синхронизировано', 'Данные отправлены в облако.');
         } else {
           recordSyncCheckpoint(appData);
-          setSyncUIStatus('synced', `Актуально • ${formatClockNow()}`);
-          if (showNotification) showToast('Всё актуально', 'Данные на ПК и в облаке совпадают.');
+          syncState.status = 'synced';
+          syncState.lastSyncText = `Актуально • ${clockNowStr()}`;
+          if (showFeedback) showToast('Всё актуально', 'На ПК и в облаке одинаковые данные.');
         }
       } catch (err) {
         if (!navigator.onLine) {
-          setSyncUIStatus('offline', 'Офлайн • ждёт сеть');
+          syncState.status = 'offline';
+          syncState.lastSyncText = 'Офлайн • ждёт сеть';
         } else {
-          setSyncUIStatus('error', err.message || 'Ошибка синхронизации', err.message || '');
-          if (showNotification) showToast('Ошибка синхронизации', err.message || 'Проверь токен и интернет.');
+          syncState.status = 'error';
+          syncState.lastError = err.message || 'Ошибка синхронизации';
+          syncState.lastSyncText = syncState.lastError;
+          if (showFeedback) showToast('Ошибка синхронизации', syncState.lastError);
         }
       } finally {
         syncState.isBusy = false;
-      }
-    }
-
-    function onSyncPillClick() {
-      if (!getGitHubToken()) {
-        switchTab('settings');
-        showToast('Подключи синхронизацию', 'Вставь GitHub токен в разделе «Облачная синхронизация».');
-      } else {
-        syncNow('auto', true);
+        updateSyncIndicators();
       }
     }
 
     function saveGitHubTokenFromSettings() {
-      const input = document.getElementById('githubTokenInput');
-      const token = (input?.value || '').trim();
+      const token = (document.getElementById('githubTokenInput')?.value || '').trim();
       if (!token) {
-        showToast('Пустой токен', 'Вставь скопированный токен с GitHub.');
+        showToast('Введи токен', 'Вставь скопированный GitHub Personal Access Token.');
         return;
       }
-      localStorage.setItem(TOKEN_STORAGE_KEY, token);
-      localStorage.removeItem(GIST_ID_STORAGE_KEY);
-      localStorage.removeItem(LAST_SYNCED_KEY);
+      try {
+        localStorage.setItem(TOKEN_STORAGE_KEY, token);
+        localStorage.removeItem(GIST_ID_STORAGE_KEY);
+        localStorage.removeItem(LAST_SYNCED_KEY);
+      } catch (e) {}
       renderApp(false);
       syncNow('auto', true);
     }
 
     function disconnectGitHubSync() {
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
-      localStorage.removeItem(GIST_ID_STORAGE_KEY);
-      localStorage.removeItem(LAST_SYNCED_KEY);
-      localStorage.removeItem(SYNC_BASE_KEY);
-      if (syncState.pushTimer) clearTimeout(syncState.pushTimer);
-      setSyncUIStatus('disconnected', 'Не подключено');
+      if (syncState.pushTimer) {
+        clearTimeout(syncState.pushTimer);
+        syncState.pushTimer = null;
+      }
+      try {
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        localStorage.removeItem(GIST_ID_STORAGE_KEY);
+        localStorage.removeItem(LAST_SYNCED_KEY);
+        localStorage.removeItem(SYNC_BASE_KEY);
+      } catch (e) {}
+      syncState.status = 'disconnected';
+      syncState.lastSyncText = 'Не подключено';
       renderApp(false);
-      showToast('Синхронизация отключена', 'Токен удалён с этого ПК. Локальные данные остались.');
+      showToast('Отключено', 'Токен удалён с этого ПК. Локальные данные сохранены.');
     }
 
-    // Auto-sync immediately when internet returns after offline session
     window.addEventListener('online', () => {
       if (getGitHubToken()) {
-        setSyncUIStatus('syncing', 'Сеть вернулась…');
-        setTimeout(() => syncNow('auto', false), 700);
+        syncState.status = 'syncing';
+        syncState.lastSyncText = 'Сеть вернулась…';
+        updateSyncIndicators();
+        setTimeout(() => syncNow('auto', false), 600);
       }
     });
 
     window.addEventListener('offline', () => {
       if (getGitHubToken()) {
-        setSyncUIStatus('offline', 'Офлайн • сохранено локально');
+        syncState.status = 'offline';
+        syncState.lastSyncText = 'Офлайн • сохранено локально';
+        updateSyncIndicators();
       }
     });
 
-    // Periodic background pull every 15s when page is visible and online
-    setInterval(() => {
-      if (navigator.onLine && document.visibilityState === 'visible' && getGitHubToken() && !syncState.pushTimer && !syncState.isBusy) {
-        syncNow('auto', false);
-      }
-    }, 15000);
-
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
+      if (!document.hidden) {
         checkDayRollover();
-        if (getGitHubToken() && !syncState.pushTimer) {
+        if (getGitHubToken() && navigator.onLine && !syncState.pushTimer) {
           syncNow('auto', false);
         }
       }
     });
 
-    // =========================================================================
-    // DAY ROLLOVER LOGIC (MATCHES SWIFT)
-    // =========================================================================
-    function checkDayRollover() {
-      const todayISO = getTodayISO();
-      if (appData.lastActiveDateISO === todayISO) return;
-
-      const prevDate = new Date(appData.lastActiveDateISO + 'T00:00:00');
-      if (!isNaN(prevDate.getTime())) {
-        const prevWeekday = (prevDate.getDay() + 6) % 7;
-        const prevBlocks = appData.studyBlocks[String(prevWeekday)] || [];
-
-        if (prevBlocks.length > 0 || getTodaySoloSeconds() > 0) {
-          const status = getDayStatus(prevWeekday);
-          const prevStats = getStatsForDay(prevWeekday);
-          const prevSoloSec = getTodaySoloSeconds();
-          const finalStatus = (status === 'green' || status === 'yellow') ? status : 'red';
-
-          appData.dayLogs[appData.lastActiveDateISO] = {
-            status: finalStatus,
-            soloSeconds: prevSoloSec,
-            solvedBySubject: prevStats.doneBySubject,
-            notes: Object.assign({}, appData.todayNotes || {})
-          };
-
-          if (finalStatus === 'green' || finalStatus === 'yellow') {
-            appData.baseStreak += 1;
-            if (appData.baseStreak > appData.bestStreak) appData.bestStreak = appData.baseStreak;
-          } else {
-            appData.baseStreak = 0;
-          }
-
-          appData.historicalSoloSeconds += prevSoloSec;
-          Object.entries(prevStats.doneBySubject).forEach(([subj, cnt]) => {
-            appData.historicalSolved[subj] = (appData.historicalSolved[subj] || 0) + cnt;
-          });
-
-          appData.studyBlocks[String(prevWeekday)] = prevBlocks.map(b => {
-            let resetTasks = b.tasks
-              .filter(t => !t.isBonus)
-              .map(t => ({ id: t.id, status: 'empty', isBonus: false }));
-            if (resetTasks.length === 0) {
-              resetTasks = createTasks(appData.defaultNorms[b.subject] || 8);
-            }
-            return {
-              ...b,
-              tasks: resetTasks,
-              timerAccumulatedSec: 0,
-              timerStartedAt: null
-            };
-          });
-        }
+    setInterval(() => {
+      if (!document.hidden && getGitHubToken() && navigator.onLine && !syncState.pushTimer && !syncState.isBusy) {
+        syncNow('auto', false);
       }
-
-      appData.todaySavedSoloSec = 0;
-      appData.todayStopwatchSec = 0;
-      appData.todayStopwatchStartedAt = null;
-      appData.todayStopwatchUpdatedAt = 0;
-      appData.todayNotes = {};
-      appData.lastActiveDateISO = todayISO;
-      saveAppData(true);
-    }
+    }, 15000);
 
     // =========================================================================
-    // SUBJECT METADATA & STATS
+    // DAY ROLLOVER & STATS
     // =========================================================================
-    function getSubjectMeta(key) {
-      if (key === 'russian') return { name: 'Русский язык', short: 'Русский', color: '#0a84ff', badgeBg: 'rgba(10, 132, 255, 0.16)' };
-      if (key === 'info') return { name: 'Информатика', short: 'Информатика', color: '#bf5af2', badgeBg: 'rgba(191, 90, 242, 0.16)' };
-      if (key === 'math') return { name: 'Математика (профиль)', short: 'Проф. мат', color: '#ff9f0a', badgeBg: 'rgba(255, 159, 10, 0.16)' };
-      if (appData.customSubjects && appData.customSubjects[key]) {
-        const meta = appData.customSubjects[key];
-        const hex = '#' + String(meta.hexColor || '64D2FF').replace('#', '');
-        const r = parseInt(hex.slice(1, 3), 16) || 100;
-        const g = parseInt(hex.slice(3, 5), 16) || 210;
-        const b = parseInt(hex.slice(5, 7), 16) || 255;
+    const SUBJECT_META = {
+      russian: { name: 'Русский язык', short: 'Русский', color: '#0a84ff', badgeBg: 'rgba(10, 132, 255, 0.16)' },
+      info: { name: 'Информатика', short: 'Информатика', color: '#bf5af2', badgeBg: 'rgba(191, 90, 242, 0.16)' },
+      math: { name: 'Математика (профиль)', short: 'Проф. мат', color: '#ff9f0a', badgeBg: 'rgba(255, 159, 10, 0.16)' }
+    };
+
+    function getSubjectMeta(subjectKey) {
+      if (SUBJECT_META[subjectKey]) return SUBJECT_META[subjectKey];
+      const custom = appData.customSubjects?.[subjectKey];
+      if (custom) {
+        const hex = String(custom.hexColor || '64D2FF').replace('#', '');
+        const r = parseInt(hex.slice(0, 2), 16) || 100;
+        const g = parseInt(hex.slice(2, 4), 16) || 210;
+        const b = parseInt(hex.slice(4, 6), 16) || 255;
         return {
-          name: meta.name || key,
-          short: meta.shortName || meta.name || key,
-          color: hex,
+          name: custom.name || subjectKey,
+          short: custom.shortName || custom.name || subjectKey,
+          color: `#${hex}`,
           badgeBg: `rgba(${r}, ${g}, ${b}, 0.16)`
         };
       }
-      return { name: key, short: key, color: '#64d2ff', badgeBg: 'rgba(100, 210, 255, 0.16)' };
+      return { name: subjectKey, short: subjectKey, color: '#64d2ff', badgeBg: 'rgba(100, 210, 255, 0.16)' };
     }
 
     function getCurrentSessionSeconds() {
       let sec = Number(appData.todayStopwatchSec) || 0;
       if (appData.todayStopwatchStartedAt != null) {
-        const startedSec = appData.todayStopwatchStartedAt > 1e12
+        const started = appData.todayStopwatchStartedAt > 1e12
           ? appData.todayStopwatchStartedAt / 1000
           : appData.todayStopwatchStartedAt;
-        sec += Math.max(0, Math.floor(unixSecondsNow() - startedSec));
+        sec += Math.max(0, Math.floor(unixSecondsNow() - started));
       }
       return sec;
     }
@@ -1590,7 +1536,7 @@
       const doneBySubject = {};
 
       blocks.forEach(b => {
-        b.tasks.forEach(t => {
+        (b.tasks || []).forEach(t => {
           if (t.isBonus) {
             if (t.status === 'done') {
               bonusDone++;
@@ -1623,7 +1569,7 @@
       return getStatsForDay(getTodayDayIndex());
     }
 
-    function getDayStatus(dayIdx) {
+    function getDayStatusForDay(dayIdx) {
       const s = getStatsForDay(dayIdx);
       if (s.baseTotal === 0) return 'none';
       if (s.failed > 0) return 'red';
@@ -1633,34 +1579,100 @@
     }
 
     function getTodayDayStatus() {
-      return getDayStatus(getTodayDayIndex());
+      return getDayStatusForDay(getTodayDayIndex());
     }
 
     function getCurrentStreak() {
       const st = getTodayDayStatus();
       if (st === 'red') return 0;
-      if (st === 'green' || st === 'yellow') return appData.baseStreak + 1;
-      return appData.baseStreak;
+      if (st === 'green' || st === 'yellow') return (appData.baseStreak || 0) + 1;
+      return appData.baseStreak || 0;
     }
 
     function getBestStreak() {
       return Math.max(appData.bestStreak || 0, getCurrentStreak());
     }
 
+    function checkDayRollover() {
+      const todayISO = getTodayISO();
+      if (!appData.lastActiveDateISO || appData.lastActiveDateISO === todayISO) return;
+
+      const prevISO = appData.lastActiveDateISO;
+      const prevDate = new Date(prevISO + 'T00:00:00');
+      const prevWeekday = isNaN(prevDate) ? getTodayDayIndex() : (prevDate.getDay() + 6) % 7;
+      const prevKey = String(prevWeekday);
+      const prevBlocks = appData.studyBlocks[prevKey] || [];
+      const prevSoloSec = getTodaySoloSeconds();
+
+      if (prevBlocks.length > 0 || prevSoloSec > 0) {
+        const status = getDayStatusForDay(prevWeekday);
+        const prevStats = getStatsForDay(prevWeekday);
+        const finalStatus = (status === 'green' || status === 'yellow') ? status : 'red';
+
+        if (!appData.dayLogs) appData.dayLogs = {};
+        appData.dayLogs[prevISO] = {
+          status: finalStatus,
+          soloSeconds: prevSoloSec,
+          solvedBySubject: prevStats.doneBySubject,
+          notes: Object.assign({}, appData.todayNotes || {})
+        };
+
+        if (finalStatus === 'green' || finalStatus === 'yellow') {
+          appData.baseStreak = (appData.baseStreak || 0) + 1;
+          if (appData.baseStreak > (appData.bestStreak || 0)) appData.bestStreak = appData.baseStreak;
+        } else {
+          appData.baseStreak = 0;
+        }
+
+        appData.historicalSoloSeconds = (appData.historicalSoloSeconds || 0) + prevSoloSec;
+        if (!appData.historicalSolved) appData.historicalSolved = { russian: 0, info: 0 };
+        Object.entries(prevStats.doneBySubject || {}).forEach(([subj, cnt]) => {
+          appData.historicalSolved[subj] = (appData.historicalSolved[subj] || 0) + cnt;
+        });
+
+        appData.studyBlocks[prevKey] = prevBlocks.map(b => {
+          let resetTasks = (b.tasks || [])
+            .filter(t => !t.isBonus)
+            .map(t => ({ id: t.id, status: 'empty', isBonus: false, updatedAt: 0 }));
+          if (resetTasks.length === 0) {
+            const norm = appData.defaultNorms?.[b.subject] || 8;
+            resetTasks = createTasks(norm);
+          }
+          return {
+            ...b,
+            tasks: resetTasks,
+            timerAccumulatedSec: 0,
+            timerStartedAt: null,
+            timerUpdatedAt: 0
+          };
+        });
+      }
+
+      appData.todaySavedSoloSec = 0;
+      appData.todayStopwatchSec = 0;
+      appData.todayStopwatchStartedAt = null;
+      appData.todayStopwatchUpdatedAt = 0;
+      appData.todayNotes = {};
+      appData.todayNotesUpdatedAt = {};
+      appData.lastActiveDateISO = todayISO;
+      saveAppData(true);
+    }
+
     // =========================================================================
     // TOAST & MODAL HELPERS
     // =========================================================================
-    function showToast(title, body) {
-      document.getElementById('toastTitle').textContent = title;
-      document.getElementById('toastBody').textContent = body;
-      const el = document.getElementById('toastBanner');
-      el.classList.add('show');
+    function showToast(title, body = '') {
+      const banner = document.getElementById('toastBanner');
+      if (!banner) return;
+      document.getElementById('toastTitle').textContent = title || 'ЕГЭ Трекер';
+      document.getElementById('toastBody').textContent = body || '';
+      banner.classList.add('show');
       if (toastTimeout) clearTimeout(toastTimeout);
-      toastTimeout = setTimeout(() => el.classList.remove('show'), 4200);
+      toastTimeout = setTimeout(() => banner.classList.remove('show'), 3600);
     }
 
     function hideToast() {
-      document.getElementById('toastBanner').classList.remove('show');
+      document.getElementById('toastBanner')?.classList.remove('show');
       if (toastTimeout) clearTimeout(toastTimeout);
     }
 
@@ -1682,7 +1694,7 @@
     });
 
     // =========================================================================
-    // SQUARE INTERACTIONS & STOPWATCH
+    // TASK SQUARES & UNIFIED STOPWATCH ACTIONS
     // =========================================================================
     const STATUS_CYCLE = { empty: 'done', done: 'failed', failed: 'excused', excused: 'empty' };
 
@@ -1696,20 +1708,20 @@
       const now = unixSecondsNow();
 
       if (task.isBonus) {
-        const removeBonus = () => {
+        if (!appData.deletedTaskIds) appData.deletedTaskIds = {};
+        appData.deletedTaskIds[taskId] = now;
+        const el = document.querySelector(`[data-task-id="${taskId}"]`);
+        const finishRemove = () => {
           block.tasks = block.tasks.filter(t => t.id !== taskId);
-          if (!appData.deletedTaskIds) appData.deletedTaskIds = {};
-          appData.deletedTaskIds[taskId] = now;
           lastBonusAnim = { blockId, taskId: null, dir: 'left' };
           saveAppData(true);
           renderApp(false);
         };
-        const el = document.querySelector(`[data-task-id="${taskId}"]`);
         if (el) {
           el.classList.add('bonus-exit');
-          setTimeout(removeBonus, 165);
+          setTimeout(finishRemove, 170);
         } else {
-          removeBonus();
+          finishRemove();
         }
         return;
       }
@@ -1718,7 +1730,7 @@
       task.updatedAt = now;
       lastBonusAnim = { blockId: null, taskId: null, dir: null };
       const cur = getCurrentStreak();
-      if (cur > appData.bestStreak) appData.bestStreak = cur;
+      if (cur > (appData.bestStreak || 0)) appData.bestStreak = cur;
       saveAppData(true);
       renderApp(false);
     }
@@ -1743,7 +1755,7 @@
       baseTasks.forEach(t => { t.status = nextStatus; t.updatedAt = now; });
       lastBonusAnim = { blockId: null, taskId: null, dir: null };
       const cur = getCurrentStreak();
-      if (cur > appData.bestStreak) appData.bestStreak = cur;
+      if (cur > (appData.bestStreak || 0)) appData.bestStreak = cur;
       saveAppData(true);
       renderApp(false);
     }
@@ -1781,31 +1793,29 @@
       renderApp(false);
     }
 
-    // Live 1-second stopwatch DOM ticker
+    // Live 1-second stopwatch & playtime tick without full DOM re-render
     setInterval(() => {
-      if (appData.todayStopwatchStartedAt != null) {
-        const sessionSec = getCurrentSessionSeconds();
-        const todaySec = getTodaySoloSeconds();
-        const totalSec = (appData.historicalSoloSeconds || 0) + todaySec;
-        const elMain = document.getElementById('globalStopwatchDisplay');
-        const elTodayQuick = document.getElementById('todayQuickSoloLabel');
-        const elToday = document.getElementById('soloTodayLabel');
-        const elTotal = document.getElementById('soloTotalLabel');
-        if (elMain) elMain.textContent = formatHHMMSS(sessionSec);
-        if (elTodayQuick) elTodayQuick.textContent = formatHumanDuration(todaySec);
-        if (elToday) elToday.textContent = formatHumanDuration(todaySec);
-        if (elTotal) elTotal.textContent = formatHumanDuration(totalSec);
-      }
+      if (appData.todayStopwatchStartedAt == null) return;
+      const sessionSec = getCurrentSessionSeconds();
+      const todaySec = getTodaySoloSeconds();
+      const swEl = document.getElementById('globalStopwatchDisplay');
+      if (swEl) swEl.textContent = formatHHMMSS(sessionSec);
+      const quickEl = document.getElementById('todayQuickSoloLabel');
+      if (quickEl) quickEl.textContent = formatHumanDuration(todaySec);
+      const soloTodayEl = document.getElementById('soloTodayLabel');
+      if (soloTodayEl) soloTodayEl.textContent = formatHumanDuration(todaySec);
+      const soloTotalEl = document.getElementById('soloTotalLabel');
+      if (soloTotalEl) soloTotalEl.textContent = formatHumanDuration((appData.historicalSoloSeconds || 0) + todaySec);
     }, 1000);
 
     // =========================================================================
-    // NOTES, SCHEDULE EDITOR, BLOCKS CRUD, MOCK EXAMS
+    // NOTES MODAL (TODAY)
     // =========================================================================
     function openBlockNoteModal(subjectKey) {
       const meta = getSubjectMeta(subjectKey);
       const currentNote = (appData.todayNotes && appData.todayNotes[subjectKey]) || '';
       openModal(`
-        <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center justify-between gap-2 mb-1">
           <div class="flex items-center gap-2">
             <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold" style="background: ${meta.badgeBg}; color: ${meta.color}">${escapeHtml(meta.short)}</span>
             <span class="text-xs" style="color: var(--text-secondary)">Заметка за сегодня</span>
@@ -1815,9 +1825,10 @@
         <h3 class="text-lg font-bold mb-1">Что повторить или спросить?</h3>
         <p class="text-xs mb-3" style="color: var(--text-secondary)">Заметка появится в календаре «Прогресса» под значком пера.</p>
         <textarea id="blockNoteInput" rows="4" placeholder="Например: Затупил на 15 номере, спросить у репетитора..." class="ios-input resize-none mb-4">${escapeHtml(currentNote)}</textarea>
-        <div class="flex flex-col gap-2">
-          <button onclick="saveTodayNote('${subjectKey}')" class="w-full py-3 rounded-2xl bg-blue-500 hover:bg-blue-600 text-white font-bold text-sm transition">Сохранить заметку</button>
-          ${currentNote ? `<button onclick="clearTodayNote('${subjectKey}')" class="w-full py-2.5 rounded-2xl bg-red-500/15 text-red-400 font-semibold text-xs">Удалить заметку</button>` : ''}
+        <div class="space-y-2">
+          <button onclick="saveTodayNote('${escapeHtml(subjectKey)}')" class="w-full py-3 rounded-2xl bg-blue-500 hover:bg-blue-600 text-white font-bold text-sm transition">Сохранить заметку</button>
+          ${currentNote ? `<button onclick="clearTodayNote('${escapeHtml(subjectKey)}')" class="w-full py-2.5 rounded-2xl bg-red-500/15 text-red-400 font-semibold text-xs">Удалить заметку</button>` : ''}
+          <button onclick="closeModal()" class="w-full py-2 text-xs font-semibold opacity-70">Отмена</button>
         </div>
       `);
     }
@@ -1827,27 +1838,26 @@
       if (!appData.todayNotes) appData.todayNotes = {};
       if (!appData.todayNotesUpdatedAt) appData.todayNotesUpdatedAt = {};
       appData.todayNotesUpdatedAt[subjectKey] = unixSecondsNow();
-      if (text) {
-        appData.todayNotes[subjectKey] = text;
-        showToast('Заметка сохранена', 'Найти её можно в календаре «Прогресса» под значком пера.');
-      } else {
-        delete appData.todayNotes[subjectKey];
-      }
+      if (text) appData.todayNotes[subjectKey] = text;
+      else delete appData.todayNotes[subjectKey];
       saveAppData(true);
       closeModal();
       renderApp(false);
+      if (text) showToast('Заметка сохранена', 'Отображается в календаре «Прогресса».');
     }
 
     function clearTodayNote(subjectKey) {
-      if (appData.todayNotes) delete appData.todayNotes[subjectKey];
       if (!appData.todayNotesUpdatedAt) appData.todayNotesUpdatedAt = {};
       appData.todayNotesUpdatedAt[subjectKey] = unixSecondsNow();
+      if (appData.todayNotes) delete appData.todayNotes[subjectKey];
       saveAppData(true);
       closeModal();
       renderApp(false);
     }
 
-    // Schedule Editor
+    // =========================================================================
+    // WEEK TAB: SCHEDULE & STUDY BLOCKS CRUD
+    // =========================================================================
     function selectWeekDay(dayIdx) {
       ui.selectedWeekDay = dayIdx;
       saveUIState();
@@ -1857,7 +1867,7 @@
     function openDayScheduleEditor(dayIdx) {
       const items = appData.schedule.filter(s => s.day === dayIdx);
       const listHtml = items.length === 0
-        ? `<div class="text-xs py-5 text-center" style="color: var(--text-secondary)">В этот день пока нет занятий</div>`
+        ? `<div class="text-xs py-4 text-center" style="color: var(--text-secondary)">В этот день пока нет занятий</div>`
         : items.map(item => {
             const icon = item.type === 'school' ? '🏫' : item.type === 'driving' ? '🚗' : item.type === 'tutor' ? '👨‍🏫' : '📌';
             const displayTime = item.tempTime || item.time;
@@ -1867,14 +1877,12 @@
                   <span class="text-lg">${icon}</span>
                   <div class="min-w-0">
                     <div class="text-sm font-semibold truncate">${escapeHtml(item.title)}</div>
-                    <div class="text-xs truncate" style="color: var(--text-secondary)">
-                      ${escapeHtml(displayTime)}${item.tempTime ? ' (перенос)' : ''}${item.note ? ' • ' + escapeHtml(item.note) : ''}
-                    </div>
+                    <div class="text-xs truncate" style="color: var(--text-secondary)">${escapeHtml(displayTime)}${item.tempTime ? ' (перенос)' : ''}${item.note ? ' • ' + escapeHtml(item.note) : ''}</div>
                   </div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <button onclick="openEditScheduleItemModal('${item.id}', ${dayIdx})" class="px-2.5 py-1.5 rounded-xl bg-blue-500/15 text-blue-400 text-xs font-bold">Изм.</button>
-                  <button onclick="deleteScheduleItem('${item.id}', ${dayIdx})" class="px-2.5 py-1.5 rounded-xl bg-red-500/15 text-red-400 text-xs font-bold">✕</button>
+                  <button onclick="openEditScheduleItemModal('${item.id}', ${dayIdx})" class="px-2.5 py-1.5 rounded-xl bg-blue-500/15 text-blue-400 text-[11px] font-bold">Изм.</button>
+                  <button onclick="deleteScheduleItem('${item.id}', ${dayIdx})" class="px-2 py-1.5 rounded-xl bg-red-500/15 text-red-400 text-[11px] font-bold">✕</button>
                 </div>
               </div>
             `;
@@ -1919,7 +1927,7 @@
             <input id="schedTime" type="text" value="17:00–18:00" class="ios-input" />
           </div>
           <div>
-            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Описание / заметка</label>
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Заметка</label>
             <input id="schedNote" type="text" placeholder="Необязательно" class="ios-input" />
           </div>
           <button onclick="saveNewScheduleItem(${dayIdx})" class="w-full py-3 rounded-2xl bg-blue-500 text-white font-bold text-sm">Добавить</button>
@@ -1969,7 +1977,7 @@
             <input id="editSchedTemp" type="text" value="${escapeHtml(item.tempTime || '')}" placeholder="Пусто, если без переноса" class="ios-input" />
           </div>
           <div>
-            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Описание / заметка</label>
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Заметка</label>
             <input id="editSchedNote" type="text" value="${escapeHtml(item.note || '')}" class="ios-input" />
           </div>
           <button onclick="saveEditedScheduleItem('${item.id}', ${dayIdx})" class="w-full py-3 rounded-2xl bg-blue-500 text-white font-bold text-sm">Сохранить</button>
@@ -2001,11 +2009,10 @@
       openDayScheduleEditor(dayIdx);
     }
 
-    // Excused Day
     function openExcusedDayModal() {
       const stats = getTodayStats();
       if (stats.empty === 0) {
-        showToast('Все задания уже отмечены', 'На сегодня не осталось серых квадратиков.');
+        showToast('Все задания отмечены', 'На сегодня не осталось серых квадратиков.');
         return;
       }
       openModal(`
@@ -2014,7 +2021,7 @@
           <h3 class="text-lg font-bold">Уважительный день?</h3>
         </div>
         <p class="text-xs text-center leading-relaxed mb-5" style="color: var(--text-secondary)">
-          Все оставшиеся серые квадратики за сегодня (${stats.empty} шт.) станут <strong>жёлтыми</strong>. Твоя серия дней сохранится, но задания не засчитаются в решённые.
+          Все оставшиеся серые квадратики за сегодня (${stats.empty} шт.) станут <strong>жёлтыми</strong>. Серия дней сохранится, но задания не засчитаются в решённые.
         </p>
         <div class="space-y-2">
           <button onclick="applyExcusedDay()" class="w-full py-3 rounded-2xl bg-amber-400 text-black font-bold text-sm">Отметить день как уважительный</button>
@@ -2035,14 +2042,13 @@
         });
       });
       const cur = getCurrentStreak();
-      if (cur > appData.bestStreak) appData.bestStreak = cur;
+      if (cur > (appData.bestStreak || 0)) appData.bestStreak = cur;
       saveAppData(true);
       closeModal();
       renderApp(false);
       showToast('Уважительный день отмечен', 'Серия дней сохранена.');
     }
 
-    // Study Blocks CRUD
     function toggleModalSwitch(switchId, targetId) {
       const sw = document.getElementById(switchId);
       const target = document.getElementById(targetId);
@@ -2063,7 +2069,6 @@
           <button onclick="closeModal()" class="text-sm opacity-60 hover:opacity-100">✕</button>
         </div>
         <p class="text-xs mb-4" style="color: var(--text-secondary)">День: ${DAY_FULL[dayIdx]}</p>
-
         <div class="space-y-3">
           <div>
             <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Предмет</label>
@@ -2076,8 +2081,8 @@
             </select>
           </div>
           <div id="customSubjectWrap" class="hidden">
-            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Название своего предмета</label>
-            <input id="customSubjectInput" type="text" placeholder="Например: Физика, Английский" class="ios-input" />
+            <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Название предмета</label>
+            <input id="customSubjectInput" type="text" placeholder="Например: Физика" class="ios-input" />
           </div>
           <div class="ios-card-elevated p-3 space-y-3">
             <div class="flex items-center justify-between">
@@ -2087,14 +2092,14 @@
               </div>
               <div id="newBlockHasTimeSwitch" onclick="toggleModalSwitch('newBlockHasTimeSwitch', 'newBlockTimeFields')" class="ios-switch"></div>
             </div>
-            <div id="newBlockTimeFields" class="hidden grid grid-cols-2 gap-2.5">
+            <div id="newBlockTimeFields" class="hidden grid grid-cols-2 gap-2.5 pt-1">
               <div>
                 <label class="block text-[11px] font-semibold mb-1" style="color: var(--text-secondary)">Начало</label>
-                <input id="newBlockStart" type="time" value="16:00" class="ios-input !py-2" />
+                <input id="newBlockStart" type="time" value="16:00" class="ios-input !py-1.5" />
               </div>
               <div>
                 <label class="block text-[11px] font-semibold mb-1" style="color: var(--text-secondary)">Конец</label>
-                <input id="newBlockEnd" type="time" value="17:00" class="ios-input !py-2" />
+                <input id="newBlockEnd" type="time" value="17:00" class="ios-input !py-1.5" />
               </div>
             </div>
           </div>
@@ -2107,6 +2112,7 @@
             <input id="newBlockDesc" type="text" placeholder="Самостоятельная практика по пройденным темам" class="ios-input" />
           </div>
           <button onclick="saveNewBlock(${dayIdx})" class="w-full py-3 rounded-2xl bg-blue-500 hover:bg-blue-600 text-white font-bold text-sm transition">Добавить блок</button>
+          <button onclick="closeModal()" class="w-full py-2 text-xs font-semibold opacity-70">Отмена</button>
         </div>
       `);
     }
@@ -2127,25 +2133,27 @@
       let subject = document.getElementById('newBlockSubject').value;
       if (subject === '__custom__') {
         const customName = (document.getElementById('customSubjectInput')?.value || '').trim();
-        if (!customName) { showToast('Укажи предмет', 'Введи название своего предмета.'); return; }
-        const key = 'custom_' + Math.floor(Date.now() / 1000);
-        const hexColor = CUSTOM_PALETTE[Object.keys(appData.customSubjects).length % CUSTOM_PALETTE.length];
+        if (!customName) { showToast('Укажи предмет', 'Введи название предмета.'); return; }
+        const key = 'custom_' + Math.floor(unixSecondsNow());
+        if (!appData.customSubjects) appData.customSubjects = {};
+        const hex = CUSTOM_PALETTE[Object.keys(appData.customSubjects).length % CUSTOM_PALETTE.length];
         appData.customSubjects[key] = {
           name: customName,
           shortName: customName.length > 14 ? customName.slice(0, 14) + '…' : customName,
-          hexColor
+          hexColor: hex
         };
         subject = key;
       }
+
       const hasTime = document.getElementById('newBlockHasTimeSwitch')?.classList.contains('on') || false;
       const timeStart = document.getElementById('newBlockStart')?.value || '16:00';
       const timeEnd = document.getElementById('newBlockEnd')?.value || '17:00';
       const count = Math.max(1, Math.min(30, parseInt(document.getElementById('newBlockCount').value, 10) || 8));
-      const desc = (document.getElementById('newBlockDesc').value || '').trim() || 'Самостоятельная практика по пройденным темам';
+      const description = (document.getElementById('newBlockDesc').value || '').trim() || 'Самостоятельная практика по пройденным темам';
 
-      const k = String(dayIdx);
-      if (!appData.studyBlocks[k]) appData.studyBlocks[k] = [];
-      appData.studyBlocks[k].push(makeBlock(makeUUID(), subject, desc, count, hasTime, timeStart, timeEnd));
+      const key = String(dayIdx);
+      if (!appData.studyBlocks[key]) appData.studyBlocks[key] = [];
+      appData.studyBlocks[key].push(makeBlock(makeUUID(), subject, description, count, hasTime, timeStart, timeEnd));
       saveAppData(true);
       closeModal();
       renderApp(false);
@@ -2163,24 +2171,23 @@
           <button onclick="closeModal()" class="text-sm opacity-60 hover:opacity-100">✕</button>
         </div>
         <p class="text-xs mb-4" style="color: var(--text-secondary)">${escapeHtml(meta.name)} • ${DAY_FULL[dayIdx]}</p>
-
         <div class="space-y-3">
           <div class="ios-card-elevated p-3 space-y-3">
             <div class="flex items-center justify-between">
               <div>
                 <div class="text-sm font-semibold">Указать время</div>
-                <div class="text-[11px]" style="color: var(--text-secondary)">Показывать время и слать пуш на iPhone</div>
+                <div class="text-[11px]" style="color: var(--text-secondary)">Показывать время и слать пуш за 10 мин</div>
               </div>
               <div id="editBlockHasTimeSwitch" onclick="toggleModalSwitch('editBlockHasTimeSwitch', 'editBlockTimeFields')" class="ios-switch ${block.hasTime ? 'on' : ''}"></div>
             </div>
-            <div id="editBlockTimeFields" class="${block.hasTime ? '' : 'hidden'} grid grid-cols-2 gap-2.5">
+            <div id="editBlockTimeFields" class="${block.hasTime ? '' : 'hidden'} grid grid-cols-2 gap-2.5 pt-1">
               <div>
                 <label class="block text-[11px] font-semibold mb-1" style="color: var(--text-secondary)">Начало</label>
-                <input id="editBlockStart" type="time" value="${block.timeStart || '16:00'}" class="ios-input !py-2" />
+                <input id="editBlockStart" type="time" value="${block.timeStart || '16:00'}" class="ios-input !py-1.5" />
               </div>
               <div>
                 <label class="block text-[11px] font-semibold mb-1" style="color: var(--text-secondary)">Конец</label>
-                <input id="editBlockEnd" type="time" value="${block.timeEnd || '17:00'}" class="ios-input !py-2" />
+                <input id="editBlockEnd" type="time" value="${block.timeEnd || '17:00'}" class="ios-input !py-1.5" />
               </div>
             </div>
           </div>
@@ -2192,9 +2199,10 @@
             <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary)">Описание</label>
             <input id="editBlockDesc" type="text" value="${escapeHtml(block.description)}" class="ios-input" />
           </div>
-          <button onclick="saveEditedBlock(${dayIdx}, '${block.id}')" class="w-full py-3 rounded-2xl bg-blue-500 text-white font-bold text-sm">Сохранить изменения</button>
+          <button onclick="saveEditedBlock(${dayIdx}, '${block.id}')" class="w-full py-3 rounded-2xl bg-blue-500 hover:bg-blue-600 text-white font-bold text-sm transition">Сохранить изменения</button>
           <button onclick="openExcusedDayModal()" class="w-full py-2.5 rounded-2xl bg-amber-400/15 text-amber-400 font-semibold text-xs">🟡 Уважительный день (сегодня)</button>
           <button onclick="deleteBlock(${dayIdx}, '${block.id}')" class="w-full py-2.5 rounded-2xl bg-red-500/15 text-red-400 font-semibold text-xs">Удалить блок</button>
+          <button onclick="closeModal()" class="w-full py-2 text-xs font-semibold opacity-70">Отмена</button>
         </div>
       `);
     }
@@ -2202,9 +2210,10 @@
     function saveEditedBlock(dayIdx, blockId) {
       const block = (appData.studyBlocks[String(dayIdx)] || []).find(b => b.id === blockId);
       if (!block) return;
+
       block.hasTime = document.getElementById('editBlockHasTimeSwitch')?.classList.contains('on') || false;
-      block.timeStart = document.getElementById('editBlockStart')?.value || '16:00';
-      block.timeEnd = document.getElementById('editBlockEnd')?.value || '17:00';
+      block.timeStart = document.getElementById('editBlockStart')?.value || block.timeStart || '16:00';
+      block.timeEnd = document.getElementById('editBlockEnd')?.value || block.timeEnd || '17:00';
       block.description = (document.getElementById('editBlockDesc').value || '').trim() || block.description;
 
       const requested = Math.max(1, Math.min(30, parseInt(document.getElementById('editBlockCount').value, 10) || 8));
@@ -2220,14 +2229,16 @@
     }
 
     function deleteBlock(dayIdx, blockId) {
-      const k = String(dayIdx);
-      appData.studyBlocks[k] = (appData.studyBlocks[k] || []).filter(b => b.id !== blockId);
+      const key = String(dayIdx);
+      appData.studyBlocks[key] = (appData.studyBlocks[key] || []).filter(b => b.id !== blockId);
       saveAppData(true);
       closeModal();
       renderApp(false);
     }
 
-    // Calendar & Day Detail
+    // =========================================================================
+    // PROGRESS TAB: CALENDAR NAVIGATION & DAY DETAIL MODAL
+    // =========================================================================
     function shiftCalendarMonth(delta) {
       let m = ui.calendarViewMonth + delta;
       let y = ui.calendarViewYear;
@@ -2241,32 +2252,37 @@
 
     function openDayDetailModal(iso) {
       const isToday = iso === getTodayISO();
-      let status = 'none', soloSec = 0, solvedMap = {}, notesMap = {};
+      let status = 'none';
+      let soloSec = 0;
+      let solvedMap = {};
+      let notesMap = {};
+
       if (isToday) {
         const s = getTodayStats();
         status = getTodayDayStatus();
         soloSec = getTodaySoloSeconds();
         solvedMap = s.doneBySubject || {};
         notesMap = appData.todayNotes || {};
-      } else if (appData.dayLogs?.[iso]) {
+      } else if (appData.dayLogs && appData.dayLogs[iso]) {
         const log = appData.dayLogs[iso];
         status = log.status || 'none';
-        soloSec = log.soloSeconds || 0;
+        soloSec = Number(log.soloSeconds) || 0;
         solvedMap = log.solvedBySubject || {};
         notesMap = log.notes || {};
       }
 
-      const badges = {
+      const statusBadgeMap = {
         green: { text: 'Норма закрыта', cls: 'bg-emerald-500/20 text-emerald-400' },
         yellow: { text: 'Уважительный день', cls: 'bg-amber-400/20 text-amber-400' },
         red: { text: 'Есть пропуски', cls: 'bg-red-500/20 text-red-400' },
         pending: { text: 'В процессе', cls: 'bg-blue-500/20 text-blue-400' },
         none: { text: 'Нет данных', cls: 'bg-zinc-500/20 text-zinc-400' }
       };
-      const badge = badges[status] || badges.none;
-      const totalSolvedDay = Object.values(solvedMap).reduce((a, b) => a + b, 0);
-      const solvedEntries = Object.entries(solvedMap).filter(([, c]) => c > 0);
-      const notesEntries = Object.entries(notesMap).filter(([, t]) => t && t.trim());
+      const badge = statusBadgeMap[status] || statusBadgeMap.none;
+
+      const totalSolvedDay = Object.values(solvedMap).reduce((a, b) => a + (Number(b) || 0), 0);
+      const solvedEntries = Object.entries(solvedMap).filter(([, c]) => Number(c) > 0);
+      const notesEntries = Object.entries(notesMap).filter(([, text]) => text && String(text).trim());
 
       openModal(`
         <div class="flex items-center justify-between gap-2 mb-1">
@@ -2318,8 +2334,325 @@
                 }).join('')}
           </div>
         </div>
-        <button onclick="closeModal()" class="w-full py-2.5 rounded-2xl ios-card-elevated font-semibold text-sm">Закрыть</button>
+        ${iso <= getTodayISO() ? `
+          <div class="grid grid-cols-2 gap-2.5">
+            <button onclick="openEditDayModal('${iso}')" class="py-2.5 rounded-2xl bg-blue-500 hover:bg-blue-600 text-white font-bold text-sm transition">✏️ Изменить</button>
+            <button onclick="closeModal()" class="py-2.5 rounded-2xl ios-card-elevated hover:brightness-110 font-semibold text-sm transition">Закрыть</button>
+          </div>
+        ` : `
+          <button onclick="closeModal()" class="w-full py-2.5 rounded-2xl ios-card-elevated font-semibold text-sm">Закрыть</button>
+        `}
       `);
+    }
+
+    // PC-only Day Progress Editor (past days + today's time/notes)
+    function openEditDayModal(iso) {
+      const isToday = iso === getTodayISO();
+      const log = !isToday ? appData.dayLogs?.[iso] : null;
+      const currentStatus = isToday ? getTodayDayStatus() : (log?.status || 'none');
+      const currentSoloSec = isToday ? getTodaySoloSeconds() : (Number(log?.soloSeconds) || 0);
+      const currentHours = Math.floor(currentSoloSec / 3600);
+      const currentMinutes = Math.floor((currentSoloSec % 3600) / 60);
+      const currentSolved = isToday ? (getTodayStats().doneBySubject || {}) : (log?.solvedBySubject || {});
+      const currentNotes = isToday ? (appData.todayNotes || {}) : (log?.notes || {});
+
+      const subjectKeys = Array.from(new Set([
+        'russian', 'info', 'math',
+        ...Object.keys(appData.customSubjects || {}),
+        ...Object.keys(currentSolved || {})
+      ]));
+
+      const noteKeys = Array.from(new Set([
+        'russian', 'info',
+        ...Object.keys(currentNotes || {})
+      ]));
+
+      const statusOptions = [
+        { key: 'green', label: '🟢 Норма закрыта', activeCls: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50' },
+        { key: 'yellow', label: '🟡 Уважительный', activeCls: 'bg-amber-400/20 text-amber-400 border-amber-400/50' },
+        { key: 'red', label: '🔴 Есть пропуски', activeCls: 'bg-red-500/20 text-red-400 border-red-500/50' },
+        { key: 'none', label: '⚪ Нет данных', activeCls: 'bg-zinc-500/25 text-zinc-200 border-zinc-400/50' }
+      ];
+
+      const statusSectionHtml = isToday ? '' : `
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style="color: var(--text-secondary)">Статус дня</label>
+          <input type="hidden" id="editDayStatus" value="${escapeHtml(currentStatus)}" />
+          <div class="grid grid-cols-2 gap-2" id="editDayStatusGrid">
+            ${statusOptions.map(opt => {
+              const selected = opt.key === currentStatus;
+              return `
+                <button type="button" data-status="${opt.key}" data-active-cls="${opt.activeCls}"
+                  onclick="selectEditDayStatus('${opt.key}')"
+                  class="edit-day-status-btn py-2 px-3 rounded-xl border text-xs font-bold text-left transition ${selected ? opt.activeCls : 'ios-card-elevated border-transparent opacity-75 hover:opacity-100'}">
+                  ${opt.label}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+
+      const subjectsSectionHtml = isToday
+        ? `
+          <div class="ios-card-elevated p-3 flex items-center justify-between gap-2">
+            <span class="text-xs" style="color: var(--text-secondary)">Квадратики за сегодня отмечаются на вкладке «Сегодня»</span>
+            <button type="button" onclick="closeModal(); switchTab('today');" class="px-2.5 py-1 rounded-lg bg-blue-500/20 text-blue-400 text-[11px] font-bold shrink-0">Открыть</button>
+          </div>
+        `
+        : `
+          <div>
+            <label class="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style="color: var(--text-secondary)">Решено номеров по предметам</label>
+            <div class="ios-card-elevated p-3 space-y-2.5">
+              ${subjectKeys.map(subj => {
+                const meta = getSubjectMeta(subj);
+                const val = Number(currentSolved[subj]) || 0;
+                return `
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-semibold flex items-center gap-2 truncate">
+                      <span class="w-2 h-2 rounded-full shrink-0" style="background: ${meta.color}"></span>
+                      <span class="truncate">${escapeHtml(meta.name)}</span>
+                    </span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <button type="button" onclick="stepEditDaySubj('${escapeHtml(subj)}', -1)" class="w-7 h-7 rounded-lg bg-zinc-500/20 hover:bg-zinc-500/30 font-bold text-xs">−</button>
+                      <input id="editDaySubj_${escapeHtml(subj)}" data-edit-subj="${escapeHtml(subj)}" type="number" min="0" max="200" value="${val}"
+                        class="ios-input !w-14 !py-1 !px-1.5 text-center font-bold text-xs" />
+                      <button type="button" onclick="stepEditDaySubj('${escapeHtml(subj)}', 1)" class="w-7 h-7 rounded-lg bg-zinc-500/20 hover:bg-zinc-500/30 font-bold text-xs">+</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+
+      const notesSectionHtml = `
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style="color: var(--text-secondary)">✒️ Заметки дня</label>
+          <div class="space-y-2">
+            ${noteKeys.map(subj => {
+              const meta = getSubjectMeta(subj);
+              const val = currentNotes[subj] || '';
+              return `
+                <div>
+                  <div class="text-[11px] font-bold mb-1" style="color: ${meta.color}">${escapeHtml(meta.name)}</div>
+                  <input id="editDayNote_${escapeHtml(subj)}" data-edit-note="${escapeHtml(subj)}" type="text"
+                    value="${escapeHtml(val)}" placeholder="Заметка (пусто — без заметки)" class="ios-input !py-2 text-xs" />
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+
+      openModal(`
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-500/20 text-blue-400">Редактирование</span>
+          <button onclick="closeModal()" class="text-sm opacity-60 hover:opacity-100">✕</button>
+        </div>
+        <h3 class="text-lg font-extrabold mb-4">${formatFullDateRu(iso)}</h3>
+
+        <div class="space-y-4">
+          ${statusSectionHtml}
+
+          <!-- Study Time Correction -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--text-secondary)">Время в подготовке</label>
+              <button type="button" onclick="zeroEditDayTime()" class="text-[11px] font-semibold text-red-400 hover:underline">Обнулить</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="ios-card-elevated px-3 py-2 flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold" style="color: var(--text-secondary)">Часы</span>
+                <input id="editDayHours" type="number" min="0" max="24" value="${Math.min(24, currentHours)}"
+                  class="ios-input !w-20 !py-1.5 text-center font-extrabold text-sm" />
+              </div>
+              <div class="ios-card-elevated px-3 py-2 flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold" style="color: var(--text-secondary)">Минуты</span>
+                <input id="editDayMinutes" type="number" min="0" max="59" value="${currentMinutes}"
+                  class="ios-input !w-20 !py-1.5 text-center font-extrabold text-sm" />
+              </div>
+            </div>
+          </div>
+
+          ${subjectsSectionHtml}
+          ${notesSectionHtml}
+
+          <div class="space-y-2 pt-1">
+            <button type="button" onclick="saveEditedDay('${iso}')" class="w-full py-3 rounded-2xl bg-blue-500 hover:bg-blue-600 text-white font-bold text-sm transition">
+              Сохранить изменения
+            </button>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="openDayDetailModal('${iso}')" class="flex-1 py-2.5 rounded-2xl ios-card-elevated font-semibold text-xs hover:brightness-110 transition">
+                Назад
+              </button>
+              ${(!isToday && log) ? `
+                <button type="button" onclick="clearPastDayLog('${iso}')" class="flex-1 py-2.5 rounded-2xl bg-red-500/15 hover:bg-red-500/25 text-red-400 font-semibold text-xs transition">
+                  Очистить день
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    function selectEditDayStatus(status) {
+      const hidden = document.getElementById('editDayStatus');
+      if (hidden) hidden.value = status;
+      document.querySelectorAll('.edit-day-status-btn').forEach(btn => {
+        const isSelected = btn.dataset.status === status;
+        const activeCls = btn.dataset.activeCls || '';
+        btn.className = `edit-day-status-btn py-2 px-3 rounded-xl border text-xs font-bold text-left transition ${isSelected ? activeCls : 'ios-card-elevated border-transparent opacity-75 hover:opacity-100'}`;
+      });
+    }
+
+    function zeroEditDayTime() {
+      const h = document.getElementById('editDayHours');
+      const m = document.getElementById('editDayMinutes');
+      if (h) h.value = 0;
+      if (m) m.value = 0;
+    }
+
+    function stepEditDaySubj(subj, delta) {
+      const input = document.getElementById(`editDaySubj_${subj}`);
+      if (!input) return;
+      const cur = parseInt(input.value, 10) || 0;
+      input.value = Math.max(0, Math.min(200, cur + delta));
+    }
+
+    function recalculateBaseStreakFromLogs() {
+      const today = new Date(getTodayISO() + 'T00:00:00');
+      let streak = 0;
+      for (let offset = 1; offset <= 365; offset++) {
+        const dt = new Date(today);
+        dt.setDate(dt.getDate() - offset);
+        const iso = toISODate(dt);
+        const log = appData.dayLogs?.[iso];
+        if (log && log.status && log.status !== 'none') {
+          if (log.status === 'green' || log.status === 'yellow') {
+            streak++;
+          } else {
+            break;
+          }
+        } else {
+          const weekday = (dt.getDay() + 6) % 7;
+          const hasScheduledBlocks = (appData.studyBlocks[String(weekday)] || []).length > 0;
+          if (!hasScheduledBlocks) continue;
+          break;
+        }
+      }
+      appData.baseStreak = streak;
+      const cur = getCurrentStreak();
+      if (cur > (appData.bestStreak || 0)) appData.bestStreak = cur;
+    }
+
+    function saveEditedDay(iso) {
+      const now = unixSecondsNow();
+      const hours = Math.max(0, Math.min(24, parseInt(document.getElementById('editDayHours')?.value, 10) || 0));
+      const minutes = Math.max(0, Math.min(59, parseInt(document.getElementById('editDayMinutes')?.value, 10) || 0));
+      const newSoloSec = hours * 3600 + minutes * 60;
+
+      // Collect notes
+      const newNotes = {};
+      const touchedNoteSubjs = [];
+      document.querySelectorAll('[data-edit-note]').forEach(el => {
+        const subj = el.dataset.editNote;
+        const text = (el.value || '').trim();
+        touchedNoteSubjs.push(subj);
+        if (text) newNotes[subj] = text;
+      });
+
+      if (iso === getTodayISO()) {
+        appData.todaySavedSoloSec = newSoloSec;
+        appData.todayStopwatchSec = 0;
+        appData.todayStopwatchStartedAt = null;
+        appData.todayStopwatchUpdatedAt = now;
+
+        if (!appData.todayNotes) appData.todayNotes = {};
+        if (!appData.todayNotesUpdatedAt) appData.todayNotesUpdatedAt = {};
+        touchedNoteSubjs.forEach(subj => {
+          appData.todayNotesUpdatedAt[subj] = now;
+          if (newNotes[subj]) appData.todayNotes[subj] = newNotes[subj];
+          else delete appData.todayNotes[subj];
+        });
+
+        saveAppData(true);
+        renderApp(false);
+        openDayDetailModal(iso);
+        showToast('Сегодня обновлено', 'Время и заметки сохранены и отправлены в облако.');
+        return;
+      }
+
+      // Past day update with exact historical totals delta
+      const oldLog = appData.dayLogs?.[iso] || { status: 'none', soloSeconds: 0, solvedBySubject: {}, notes: {} };
+      const oldStatus = oldLog.status || 'none';
+      const oldSoloSec = Number(oldLog.soloSeconds) || 0;
+      const oldSolved = oldLog.solvedBySubject || {};
+
+      const newStatus = document.getElementById('editDayStatus')?.value || 'none';
+      const newSolved = {};
+      const editedSubjs = new Set(Object.keys(oldSolved));
+      document.querySelectorAll('[data-edit-subj]').forEach(el => {
+        const subj = el.dataset.editSubj;
+        const val = Math.max(0, Math.min(200, parseInt(el.value, 10) || 0));
+        editedSubjs.add(subj);
+        if (val > 0) newSolved[subj] = val;
+      });
+
+      // Adjust historical solo seconds cleanly
+      const deltaSolo = newSoloSec - oldSoloSec;
+      appData.historicalSoloSeconds = Math.max(0, (Number(appData.historicalSoloSeconds) || 0) + deltaSolo);
+
+      // Adjust historical solved totals per subject cleanly
+      if (!appData.historicalSolved) appData.historicalSolved = { russian: 0, info: 0 };
+      editedSubjs.forEach(subj => {
+        const delta = (newSolved[subj] || 0) - (Number(oldSolved[subj]) || 0);
+        if (delta !== 0) {
+          appData.historicalSolved[subj] = Math.max(0, (Number(appData.historicalSolved[subj]) || 0) + delta);
+        }
+      });
+
+      const hasAnyData = newStatus !== 'none' || newSoloSec > 0 || Object.keys(newSolved).length > 0 || Object.keys(newNotes).length > 0;
+      if (!appData.dayLogs) appData.dayLogs = {};
+      if (!hasAnyData) {
+        delete appData.dayLogs[iso];
+      } else {
+        appData.dayLogs[iso] = {
+          status: newStatus,
+          soloSeconds: newSoloSec,
+          solvedBySubject: newSolved,
+          notes: newNotes,
+          editedAt: now
+        };
+      }
+
+      if (newStatus !== oldStatus) {
+        recalculateBaseStreakFromLogs();
+      }
+
+      saveAppData(true);
+      renderApp(false);
+      openDayDetailModal(iso);
+      showToast('День обновлён', `Данные за ${formatDayMonthRu(iso)} скорректированы и синхронизируются.`);
+    }
+
+    function clearPastDayLog(iso) {
+      const existing = appData.dayLogs?.[iso];
+      if (existing) {
+        const oldSolo = Number(existing.soloSeconds) || 0;
+        appData.historicalSoloSeconds = Math.max(0, (Number(appData.historicalSoloSeconds) || 0) - oldSolo);
+        if (!appData.historicalSolved) appData.historicalSolved = { russian: 0, info: 0 };
+        Object.entries(existing.solvedBySubject || {}).forEach(([subj, cnt]) => {
+          appData.historicalSolved[subj] = Math.max(0, (Number(appData.historicalSolved[subj]) || 0) - (Number(cnt) || 0));
+        });
+        delete appData.dayLogs[iso];
+        recalculateBaseStreakFromLogs();
+        saveAppData(true);
+        renderApp(false);
+        showToast('День очищен', `Данные за ${formatDayMonthRu(iso)} удалены и синхронизируются.`);
+      }
+      openDayDetailModal(iso);
     }
 
     // Mock Exams
