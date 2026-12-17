@@ -379,6 +379,10 @@ struct AppData: Codable, Equatable {
     var bestStreak: Int = 0
     var historicalSoloSeconds: Int = 0
     var historicalSolved: [String: Int] = ["russian": 0, "info": 0]
+    var todaySavedSoloSec: Int = 0
+    var todayStopwatchSec: Int = 0
+    var todayStopwatchStartedAt: TimeInterval? = nil
+    var todayStopwatchUpdatedAt: TimeInterval = 0
     var dayLogs: [String: DayLog] = [:]
     var todayNotes: [String: String] = [:]
     var todayNotesUpdatedAt: [String: TimeInterval] = [:]
@@ -402,6 +406,10 @@ struct AppData: Codable, Equatable {
         bestStreak: Int = 0,
         historicalSoloSeconds: Int = 0,
         historicalSolved: [String: Int] = ["russian": 0, "info": 0],
+        todaySavedSoloSec: Int = 0,
+        todayStopwatchSec: Int = 0,
+        todayStopwatchStartedAt: TimeInterval? = nil,
+        todayStopwatchUpdatedAt: TimeInterval = 0,
         dayLogs: [String: DayLog] = [:],
         todayNotes: [String: String] = [:],
         todayNotesUpdatedAt: [String: TimeInterval] = [:],
@@ -424,6 +432,10 @@ struct AppData: Codable, Equatable {
         self.bestStreak = bestStreak
         self.historicalSoloSeconds = historicalSoloSeconds
         self.historicalSolved = historicalSolved
+        self.todaySavedSoloSec = todaySavedSoloSec
+        self.todayStopwatchSec = todayStopwatchSec
+        self.todayStopwatchStartedAt = todayStopwatchStartedAt
+        self.todayStopwatchUpdatedAt = todayStopwatchUpdatedAt
         self.dayLogs = dayLogs
         self.todayNotes = todayNotes
         self.todayNotesUpdatedAt = todayNotesUpdatedAt
@@ -439,6 +451,7 @@ struct AppData: Codable, Equatable {
         case updatedAt, resetAt
         case theme, lastActiveDateISO, customSubjects, defaultNorms, exams, notifications
         case baseStreak, bestStreak, historicalSoloSeconds, historicalSolved
+        case todaySavedSoloSec, todayStopwatchSec, todayStopwatchStartedAt, todayStopwatchUpdatedAt
         case dayLogs, calendarHistory, todayNotes, todayNotesUpdatedAt, deletedTaskIds
         case mocksExpanded, mockGoals, mockExams
         case schedule, studyBlocks
@@ -458,6 +471,14 @@ struct AppData: Codable, Equatable {
         bestStreak = try c.decodeIfPresent(Int.self, forKey: .bestStreak) ?? baseStreak
         historicalSoloSeconds = try c.decodeIfPresent(Int.self, forKey: .historicalSoloSeconds) ?? 0
         historicalSolved = try c.decodeIfPresent([String: Int].self, forKey: .historicalSolved) ?? ["russian": 0, "info": 0]
+        todaySavedSoloSec = try c.decodeIfPresent(Int.self, forKey: .todaySavedSoloSec) ?? 0
+        todayStopwatchSec = try c.decodeIfPresent(Int.self, forKey: .todayStopwatchSec) ?? 0
+        if let started = try c.decodeIfPresent(TimeInterval.self, forKey: .todayStopwatchStartedAt) {
+            todayStopwatchStartedAt = started > 1_000_000_000_000 ? started / 1000.0 : started
+        } else {
+            todayStopwatchStartedAt = nil
+        }
+        todayStopwatchUpdatedAt = try c.decodeIfPresent(TimeInterval.self, forKey: .todayStopwatchUpdatedAt) ?? 0
         todayNotes = try c.decodeIfPresent([String: String].self, forKey: .todayNotes) ?? [:]
         todayNotesUpdatedAt = try c.decodeIfPresent([String: TimeInterval].self, forKey: .todayNotesUpdatedAt) ?? [:]
         deletedTaskIds = try c.decodeIfPresent([String: TimeInterval].self, forKey: .deletedTaskIds) ?? [:]
@@ -506,6 +527,10 @@ struct AppData: Codable, Equatable {
         try c.encode(bestStreak, forKey: .bestStreak)
         try c.encode(historicalSoloSeconds, forKey: .historicalSoloSeconds)
         try c.encode(historicalSolved, forKey: .historicalSolved)
+        try c.encode(todaySavedSoloSec, forKey: .todaySavedSoloSec)
+        try c.encode(todayStopwatchSec, forKey: .todayStopwatchSec)
+        try c.encode(todayStopwatchStartedAt, forKey: .todayStopwatchStartedAt)
+        try c.encode(todayStopwatchUpdatedAt, forKey: .todayStopwatchUpdatedAt)
         try c.encode(dayLogs, forKey: .dayLogs)
         try c.encode(todayNotes, forKey: .todayNotes)
         try c.encode(todayNotesUpdatedAt, forKey: .todayNotesUpdatedAt)
@@ -1034,7 +1059,10 @@ final class EGEStore: ObservableObject {
     }
 
     private func recordSyncCheckpoint(_ snapshot: AppData) {
-        var blockSec: [String: Int] = [:]
+        var blockSec: [String: Int] = [
+            "__saved__": snapshot.todaySavedSoloSec,
+            "__global__": snapshot.todayStopwatchSec
+        ]
         for d in 0..<7 {
             for b in (snapshot.studyBlocks[d] ?? []) {
                 blockSec[b.id] = b.timerAccumulatedSec
@@ -1435,15 +1463,50 @@ final class EGEStore: ObservableObject {
                 out.timerUpdatedAt = max(lTimerTs, rTimerTs)
                 return out
             }
-
-            // Keep brand-new blocks created offline on older device if active
-            for ob in olderBlocks where !newerIds.contains(ob.id) && deleted[ob.id] == nil {
-                let hasActivity = ob.tasks.contains { $0.status != .empty } || ob.timerAccumulatedSec > 0
-                if hasActivity { resultBlocks.append(ob) }
-            }
-
             merged.studyBlocks[d] = resultBlocks
         }
+
+        // 9. Merge unified daily stopwatch & saved today seconds
+        let lSavedSec = local.todaySavedSoloSec
+        let rSavedSec = remote.todaySavedSoloSec
+        let baseSavedSec = baseSecMap["__saved__"] ?? 0
+        let lGlobSec = local.todayStopwatchSec
+        let rGlobSec = remote.todayStopwatchSec
+        let baseGlobSec = baseSecMap["__global__"] ?? 0
+        let lGlobTs = local.todayStopwatchUpdatedAt
+        let rGlobTs = remote.todayStopwatchUpdatedAt
+
+        var mergedSavedSec = max(lSavedSec, rSavedSec)
+        if lSavedSec == 0 && lGlobTs > rGlobTs && lGlobTs > 0 && lGlobSec == 0 {
+            mergedSavedSec = 0
+        } else if rSavedSec == 0 && rGlobTs > lGlobTs && rGlobTs > 0 && rGlobSec == 0 {
+            mergedSavedSec = 0
+        } else if lSavedSec > baseSavedSec && rSavedSec > baseSavedSec && baseSavedSec >= 0 {
+            mergedSavedSec = baseSavedSec + (lSavedSec - baseSavedSec) + (rSavedSec - baseSavedSec)
+        }
+
+        var mergedGlobSec = max(lGlobSec, rGlobSec)
+        if lGlobSec == 0 && lGlobTs > rGlobTs && lGlobTs > 0 {
+            mergedGlobSec = 0
+        } else if rGlobSec == 0 && rGlobTs > lGlobTs && rGlobTs > 0 {
+            mergedGlobSec = 0
+        } else if lGlobSec > baseGlobSec && rGlobSec > baseGlobSec && baseGlobSec >= 0 {
+            mergedGlobSec = baseGlobSec + (lGlobSec - baseGlobSec) + (rGlobSec - baseGlobSec)
+        }
+
+        let mergedGlobStartedAt: TimeInterval?
+        if let ls = local.todayStopwatchStartedAt, let rs = remote.todayStopwatchStartedAt {
+            mergedGlobStartedAt = min(ls, rs)
+        } else if lGlobTs >= rGlobTs {
+            mergedGlobStartedAt = local.todayStopwatchStartedAt
+        } else {
+            mergedGlobStartedAt = remote.todayStopwatchStartedAt
+        }
+
+        merged.todaySavedSoloSec = mergedSavedSec
+        merged.todayStopwatchSec = mergedGlobSec
+        merged.todayStopwatchStartedAt = mergedGlobStartedAt
+        merged.todayStopwatchUpdatedAt = max(lGlobTs, rGlobTs)
 
         merged.updatedAt = now
         merged.resetAt = max(local.resetAt, remote.resetAt)
@@ -1459,10 +1522,10 @@ final class EGEStore: ObservableObject {
         let prevWeekday = (Calendar.current.component(.weekday, from: prevDate) + 5) % 7
         let prevBlocks = data.studyBlocks[prevWeekday] ?? []
 
-        if !prevBlocks.isEmpty {
+        if !prevBlocks.isEmpty || todaySoloSeconds() > 0 {
             let status = dayStatus(for: prevWeekday)
             let prevStats = stats(for: prevWeekday)
-            let prevSoloSec = prevBlocks.reduce(0) { $0 + $1.elapsedSeconds() }
+            let prevSoloSec = todaySoloSeconds()
             let finalStatus = (status == "green" || status == "yellow") ? status : "red"
 
             data.dayLogs[data.lastActiveDateISO] = DayLog(
@@ -1484,7 +1547,7 @@ final class EGEStore: ObservableObject {
                 data.historicalSolved[subj, default: 0] += cnt
             }
 
-            // Reset tasks (remove bonus tasks, reset base tasks) & stopwatches
+            // Reset tasks (remove bonus tasks, reset base tasks)
             for bIdx in prevBlocks.indices {
                 var resetTasks = prevBlocks[bIdx].tasks
                     .filter { !$0.isBonus }
@@ -1498,11 +1561,25 @@ final class EGEStore: ObservableObject {
                 data.studyBlocks[prevWeekday]?[bIdx].timerStartedAt = nil
             }
         }
-
+        data.todaySavedSoloSec = 0
+        data.todayStopwatchSec = 0
+        data.todayStopwatchStartedAt = nil
+        data.todayStopwatchUpdatedAt = 0
         data.todayNotes = [:]
-        data.todayNotesUpdatedAt = [:]
         data.lastActiveDateISO = todayISO
         save(rescheduleNotifications: true)
+    }
+
+    func currentSessionSeconds(now: Date = Date()) -> Int {
+        var sec = data.todayStopwatchSec
+        if let started = data.todayStopwatchStartedAt {
+            sec += max(0, Int(now.timeIntervalSince1970 - started))
+        }
+        return sec
+    }
+
+    func todaySoloSeconds(now: Date = Date()) -> Int {
+        data.todaySavedSoloSec + currentSessionSeconds(now: now)
     }
 
     // MARK: Subject Metadata
@@ -1601,10 +1678,6 @@ final class EGEStore: ObservableObject {
         max(data.bestStreak, currentStreak())
     }
 
-    func todaySoloSeconds(now: Date = Date()) -> Int {
-        (data.studyBlocks[DateHelper.todayDayIndex()] ?? []).reduce(0) { $0 + $1.elapsedSeconds(now: now) }
-    }
-
     // MARK: Task Actions (Simple Cycle + Animated Bonus Tasks)
     func cycleOrRemoveTask(dayIdx: Int, blockId: String, taskId: String) {
         guard var blocks = data.studyBlocks[dayIdx],
@@ -1701,30 +1774,36 @@ final class EGEStore: ObservableObject {
     }
 
     // MARK: Stopwatch Actions (Background-safe via timestamp)
-    func toggleStopwatch(dayIdx: Int, blockId: String) {
-        guard var blocks = data.studyBlocks[dayIdx],
-              let bIdx = blocks.firstIndex(where: { $0.id == blockId }) else { return }
-
+    // MARK: Unified Daily Stopwatch Actions (Background-safe via timestamp)
+    func toggleGlobalStopwatch() {
         let now = Date().timeIntervalSince1970
-        if let started = blocks[bIdx].timerStartedAt {
-            blocks[bIdx].timerAccumulatedSec += max(0, Int(now - started))
-            blocks[bIdx].timerStartedAt = nil
+        if let started = data.todayStopwatchStartedAt {
+            data.todayStopwatchSec += max(0, Int(now - started))
+            data.todayStopwatchStartedAt = nil
         } else {
-            blocks[bIdx].timerStartedAt = now
+            data.todayStopwatchStartedAt = now
         }
-        blocks[bIdx].timerUpdatedAt = now
-        data.studyBlocks[dayIdx] = blocks
+        data.todayStopwatchUpdatedAt = now
         Haptics.light()
         save()
     }
 
-    func resetStopwatch(dayIdx: Int, blockId: String) {
-        guard var blocks = data.studyBlocks[dayIdx],
-              let bIdx = blocks.firstIndex(where: { $0.id == blockId }) else { return }
-        blocks[bIdx].timerAccumulatedSec = 0
-        blocks[bIdx].timerStartedAt = nil
-        blocks[bIdx].timerUpdatedAt = Date().timeIntervalSince1970
-        data.studyBlocks[dayIdx] = blocks
+    func saveGlobalStopwatchSession() {
+        let sessionSec = currentSessionSeconds()
+        guard sessionSec > 0 else { return }
+        data.todaySavedSoloSec += sessionSec
+        data.todayStopwatchSec = 0
+        data.todayStopwatchStartedAt = nil
+        data.todayStopwatchUpdatedAt = Date().timeIntervalSince1970
+        Haptics.success()
+        save()
+        showToast("Сохранено +\(DateHelper.formatHumanDuration(sessionSec)) в общую статистику")
+    }
+
+    func resetGlobalStopwatch() {
+        data.todayStopwatchSec = 0
+        data.todayStopwatchStartedAt = nil
+        data.todayStopwatchUpdatedAt = Date().timeIntervalSince1970
         Haptics.light()
         save()
     }
@@ -1877,6 +1956,10 @@ final class EGEStore: ObservableObject {
         for key in data.todayNotes.keys {
             data.todayNotesUpdatedAt[key] = now
         }
+        data.todaySavedSoloSec = 0
+        data.todayStopwatchSec = 0
+        data.todayStopwatchStartedAt = nil
+        data.todayStopwatchUpdatedAt = now
         data.todayNotes = [:]
         save(rescheduleNotifications: true)
         showToast("Сегодняшний день сброшен")
@@ -2142,6 +2225,9 @@ struct TodayView: View {
                 .padding(.horizontal, 4)
                 .padding(.top, 2)
 
+                // Single Unified Stopwatch for all today's blocks
+                TodayStopwatchCard()
+
                 if todayBlocks.isEmpty {
                     VStack(spacing: 8) {
                         Text("📚").font(.largeTitle)
@@ -2349,6 +2435,93 @@ struct TodayStatusCard: View {
     }
 }
 
+struct TodayStopwatchCard: View {
+    @EnvironmentObject var store: EGEStore
+    @Environment(\.colorScheme) var scheme
+
+    var body: some View {
+        let isRunning = store.data.todayStopwatchStartedAt != nil
+        let savedToday = store.data.todaySavedSoloSec
+
+        TimelineView(.periodic(from: .now, by: isRunning ? 1.0 : 60.0)) { context in
+            let sessionSec = store.currentSessionSeconds(now: context.date)
+            VStack(spacing: 10) {
+                // Top row: Title + saved badge on left, subtle Reset button far away in top-right corner
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(isRunning ? Color(hex: "34C759") : Color.gray)
+                        .frame(width: 8, height: 8)
+
+                    Text("СЕКУНДОМЕР")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.secondary)
+
+                    if savedToday > 0 {
+                        Text("Сохранено: \(DateHelper.formatHumanDuration(savedToday))")
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Color(hex: "34C759").opacity(0.16), in: Capsule())
+                            .foregroundColor(Color(hex: "34C759"))
+                    }
+
+                    Spacer()
+
+                    if sessionSec > 0 {
+                        Button {
+                            store.resetGlobalStopwatch()
+                        } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: "arrow.counterclockwise")
+                                    .font(.system(size: 10, weight: .bold))
+                                Text("Сброс")
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            .foregroundColor(.secondary.opacity(0.8))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                // Bottom row: 00:00:00 digits on left, [Сохранить] + [Старт / Пауза] on right
+                HStack(spacing: 8) {
+                    Text(DateHelper.formatHHMMSS(sessionSec))
+                        .font(.title2.weight(.heavy).monospacedDigit())
+                        .foregroundColor(isRunning ? Color(hex: "34C759") : .primary)
+
+                    Spacer()
+
+                    if sessionSec > 0 {
+                        Button("Сохранить") {
+                            store.saveGlobalStopwatchSession()
+                        }
+                        .font(.caption.weight(.bold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color(hex: "34C759").opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
+                        .foregroundColor(Color(hex: "34C759"))
+                    }
+
+                    Button(isRunning ? "Пауза" : "Старт") {
+                        store.toggleGlobalStopwatch()
+                    }
+                    .font(.caption.weight(.bold))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(
+                        (isRunning ? Color.orange : Color(hex: "0A84FF")).opacity(0.18),
+                        in: RoundedRectangle(cornerRadius: 12)
+                    )
+                    .foregroundColor(isRunning ? .orange : Color(hex: "0A84FF"))
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .iosCard()
+        }
+    }
+}
+
 struct StudyBlockCard: View {
     @EnvironmentObject var store: EGEStore
     @Environment(\.colorScheme) var scheme
@@ -2365,7 +2538,6 @@ struct StudyBlockCard: View {
         let doneCount = block.tasks.filter { $0.status == .done }.count
         let allBaseDone = !baseTasks.isEmpty && baseTasks.allSatisfy { $0.status == .done }
         let hasNote = !(store.data.todayNotes[block.subject] ?? "").isEmpty
-        let isRunning = block.timerStartedAt != nil
 
         VStack(alignment: .leading, spacing: 12) {
             // Header with subject pill, optional time, subtle Note pen button & counter
@@ -2410,50 +2582,6 @@ struct StudyBlockCard: View {
                         .padding(.vertical, 5)
                         .background(scheme == .dark ? Color(hex: "2C2C2E") : Color(hex: "F2F2F7"), in: RoundedRectangle(cornerRadius: 10))
                 }
-            }
-
-            // Stopwatch 00:00:00 (Timestamp-based, works even when screen is off!)
-            TimelineView(.periodic(from: .now, by: isRunning ? 1.0 : 60.0)) { context in
-                let elapsedSec = block.elapsedSeconds(now: context.date)
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(isRunning ? Color(hex: "34C759") : Color.gray)
-                        .frame(width: 8, height: 8)
-
-                    Text(DateHelper.formatHHMMSS(elapsedSec))
-                        .font(.subheadline.weight(.bold).monospacedDigit())
-                        .foregroundColor(isRunning ? Color(hex: "34C759") : .primary)
-
-                    Spacer()
-
-                    if elapsedSec > 0 {
-                        Button {
-                            store.resetStopwatch(dayIdx: dayIdx, blockId: block.id)
-                        } label: {
-                            Image(systemName: "arrow.counterclockwise")
-                                .font(.caption.weight(.bold))
-                                .frame(width: 28, height: 28)
-                                .background(Color.secondary.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
-                                .foregroundColor(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    Button(isRunning ? "Пауза" : "Старт") {
-                        store.toggleStopwatch(dayIdx: dayIdx, blockId: block.id)
-                    }
-                    .font(.caption.weight(.bold))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .background(
-                        (isRunning ? Color.orange : Color(hex: "0A84FF")).opacity(0.18),
-                        in: RoundedRectangle(cornerRadius: 10)
-                    )
-                    .foregroundColor(isRunning ? .orange : Color(hex: "0A84FF"))
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(scheme == .dark ? Color(hex: "2C2C2E") : Color(hex: "F2F2F7"), in: RoundedRectangle(cornerRadius: 16))
             }
 
             // Hint + "Решил все"
