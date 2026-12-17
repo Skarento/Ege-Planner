@@ -736,6 +736,10 @@
         bestStreak: 0,
         historicalSoloSeconds: 0,
         historicalSolved: { russian: 0, info: 0 },
+        todaySavedSoloSec: 0,
+        todayStopwatchSec: 0,
+        todayStopwatchStartedAt: null,
+        todayStopwatchUpdatedAt: 0,
         dayLogs: {},
         todayNotes: {},
         todayNotesUpdatedAt: {},
@@ -845,6 +849,15 @@
         }));
       }
       merged.studyBlocks = normalizedBlocks;
+      merged.todaySavedSoloSec = Number(merged.todaySavedSoloSec) || 0;
+      merged.todayStopwatchSec = Number(merged.todayStopwatchSec) || 0;
+      if (merged.todayStopwatchStartedAt != null) {
+        const s = Number(merged.todayStopwatchStartedAt);
+        merged.todayStopwatchStartedAt = s > 1e12 ? s / 1000 : s;
+      } else {
+        merged.todayStopwatchStartedAt = null;
+      }
+      merged.todayStopwatchUpdatedAt = Number(merged.todayStopwatchUpdatedAt) || 0;
       merged.updatedAt = Number(merged.updatedAt) || 0;
       merged.resetAt = Number(merged.resetAt) || 0;
       return merged;
@@ -935,7 +948,10 @@
     }
 
     function recordSyncCheckpoint(dataSnapshot) {
-      const blockSec = {};
+      const blockSec = {
+        '__saved__': Number(dataSnapshot.todaySavedSoloSec) || 0,
+        '__global__': Number(dataSnapshot.todayStopwatchSec) || 0
+      };
       for (let d = 0; d < 7; d++) {
         (dataSnapshot.studyBlocks[String(d)] || []).forEach(b => {
           blockSec[b.id] = Number(b.timerAccumulatedSec) || 0;
@@ -1112,16 +1128,50 @@
           };
         });
 
-        // Also keep any brand-new block created offline on the older device if not in newer
-        olderBlocks.forEach(ob => {
-          if (!newerById.has(ob.id) && !mergedDeleted[ob.id]) {
-            const hasActivity = ob.tasks.some(t => t.status !== 'empty') || ob.timerAccumulatedSec > 0;
-            if (hasActivity) resultBlocks.push(JSON.parse(JSON.stringify(ob)));
-          }
-        });
-
         merged.studyBlocks[key] = resultBlocks;
       }
+
+      // 9. Merge unified daily stopwatch & saved today seconds
+      const lSavedSec = Number(local.todaySavedSoloSec) || 0;
+      const rSavedSec = Number(remote.todaySavedSoloSec) || 0;
+      const baseSavedSec = Number(baseSecMap['__saved__']) || 0;
+      const lGlobSec = Number(local.todayStopwatchSec) || 0;
+      const rGlobSec = Number(remote.todayStopwatchSec) || 0;
+      const baseGlobSec = Number(baseSecMap['__global__']) || 0;
+      const lGlobTs = Number(local.todayStopwatchUpdatedAt) || 0;
+      const rGlobTs = Number(remote.todayStopwatchUpdatedAt) || 0;
+
+      let mergedSavedSec = Math.max(lSavedSec, rSavedSec);
+      if (lSavedSec === 0 && lGlobTs > rGlobTs && lGlobTs > 0 && lGlobSec === 0) {
+        mergedSavedSec = 0;
+      } else if (rSavedSec === 0 && rGlobTs > lGlobTs && rGlobTs > 0 && rGlobSec === 0) {
+        mergedSavedSec = 0;
+      } else if (lSavedSec > baseSavedSec && rSavedSec > baseSavedSec && baseSavedSec >= 0) {
+        mergedSavedSec = baseSavedSec + (lSavedSec - baseSavedSec) + (rSavedSec - baseSavedSec);
+      }
+
+      let mergedGlobSec = Math.max(lGlobSec, rGlobSec);
+      if (lGlobSec === 0 && lGlobTs > rGlobTs && lGlobTs > 0) {
+        mergedGlobSec = 0;
+      } else if (rGlobSec === 0 && rGlobTs > lGlobTs && rGlobTs > 0) {
+        mergedGlobSec = 0;
+      } else if (lGlobSec > baseGlobSec && rGlobSec > baseGlobSec && baseGlobSec >= 0) {
+        mergedGlobSec = baseGlobSec + (lGlobSec - baseGlobSec) + (rGlobSec - baseGlobSec);
+      }
+
+      let mergedGlobStartedAt = null;
+      if (local.todayStopwatchStartedAt != null && remote.todayStopwatchStartedAt != null) {
+        mergedGlobStartedAt = Math.min(local.todayStopwatchStartedAt, remote.todayStopwatchStartedAt);
+      } else if (lGlobTs >= rGlobTs) {
+        mergedGlobStartedAt = local.todayStopwatchStartedAt ?? null;
+      } else {
+        mergedGlobStartedAt = remote.todayStopwatchStartedAt ?? null;
+      }
+
+      merged.todaySavedSoloSec = mergedSavedSec;
+      merged.todayStopwatchSec = mergedGlobSec;
+      merged.todayStopwatchStartedAt = mergedGlobStartedAt;
+      merged.todayStopwatchUpdatedAt = Math.max(lGlobTs, rGlobTs);
 
       merged.updatedAt = now;
       merged.resetAt = Math.max(localReset, remoteReset);
@@ -1444,10 +1494,10 @@
         const prevWeekday = (prevDate.getDay() + 6) % 7;
         const prevBlocks = appData.studyBlocks[String(prevWeekday)] || [];
 
-        if (prevBlocks.length > 0) {
+        if (prevBlocks.length > 0 || getTodaySoloSeconds() > 0) {
           const status = getDayStatus(prevWeekday);
           const prevStats = getStatsForDay(prevWeekday);
-          const prevSoloSec = prevBlocks.reduce((sum, b) => sum + getBlockElapsedSeconds(b), 0);
+          const prevSoloSec = getTodaySoloSeconds();
           const finalStatus = (status === 'green' || status === 'yellow') ? status : 'red';
 
           appData.dayLogs[appData.lastActiveDateISO] = {
@@ -1486,6 +1536,10 @@
         }
       }
 
+      appData.todaySavedSoloSec = 0;
+      appData.todayStopwatchSec = 0;
+      appData.todayStopwatchStartedAt = null;
+      appData.todayStopwatchUpdatedAt = 0;
       appData.todayNotes = {};
       appData.lastActiveDateISO = todayISO;
       saveAppData(true);
@@ -1498,17 +1552,35 @@
       if (key === 'russian') return { name: 'Русский язык', short: 'Русский', color: '#0a84ff', badgeBg: 'rgba(10, 132, 255, 0.16)' };
       if (key === 'info') return { name: 'Информатика', short: 'Информатика', color: '#bf5af2', badgeBg: 'rgba(191, 90, 242, 0.16)' };
       if (key === 'math') return { name: 'Математика (профиль)', short: 'Проф. мат', color: '#ff9f0a', badgeBg: 'rgba(255, 159, 10, 0.16)' };
-      const custom = appData.customSubjects?.[key];
-      if (custom) {
-        const hex = '#' + String(custom.hexColor || '64D2FF').replace('#', '');
+      if (appData.customSubjects && appData.customSubjects[key]) {
+        const meta = appData.customSubjects[key];
+        const hex = '#' + String(meta.hexColor || '64D2FF').replace('#', '');
+        const r = parseInt(hex.slice(1, 3), 16) || 100;
+        const g = parseInt(hex.slice(3, 5), 16) || 210;
+        const b = parseInt(hex.slice(5, 7), 16) || 255;
         return {
-          name: custom.name || key,
-          short: custom.shortName || custom.name || key,
+          name: meta.name || key,
+          short: meta.shortName || meta.name || key,
           color: hex,
-          badgeBg: hex + '29'
+          badgeBg: `rgba(${r}, ${g}, ${b}, 0.16)`
         };
       }
       return { name: key, short: key, color: '#64d2ff', badgeBg: 'rgba(100, 210, 255, 0.16)' };
+    }
+
+    function getCurrentSessionSeconds() {
+      let sec = Number(appData.todayStopwatchSec) || 0;
+      if (appData.todayStopwatchStartedAt != null) {
+        const startedSec = appData.todayStopwatchStartedAt > 1e12
+          ? appData.todayStopwatchStartedAt / 1000
+          : appData.todayStopwatchStartedAt;
+        sec += Math.max(0, Math.floor(unixSecondsNow() - startedSec));
+      }
+      return sec;
+    }
+
+    function getTodaySoloSeconds() {
+      return (Number(appData.todaySavedSoloSec) || 0) + getCurrentSessionSeconds();
     }
 
     function getStatsForDay(dayIdx) {
@@ -1573,11 +1645,6 @@
 
     function getBestStreak() {
       return Math.max(appData.bestStreak || 0, getCurrentStreak());
-    }
-
-    function getTodaySoloSeconds() {
-      const blocks = appData.studyBlocks[String(getTodayDayIndex())] || [];
-      return blocks.reduce((sum, b) => sum + getBlockElapsedSeconds(b), 0);
     }
 
     // =========================================================================
@@ -1681,49 +1748,50 @@
       renderApp(false);
     }
 
-    function toggleStopwatch(dayIdx, blockId) {
-      const block = (appData.studyBlocks[String(dayIdx)] || []).find(b => b.id === blockId);
-      if (!block) return;
+    function toggleGlobalStopwatch() {
       const now = unixSecondsNow();
-      if (block.timerStartedAt != null) {
-        block.timerAccumulatedSec = getBlockElapsedSeconds(block);
-        block.timerStartedAt = null;
+      if (appData.todayStopwatchStartedAt != null) {
+        appData.todayStopwatchSec = getCurrentSessionSeconds();
+        appData.todayStopwatchStartedAt = null;
       } else {
-        block.timerStartedAt = now;
+        appData.todayStopwatchStartedAt = now;
       }
-      block.timerUpdatedAt = now;
+      appData.todayStopwatchUpdatedAt = now;
       saveAppData(true);
       renderApp(false);
     }
 
-    function resetStopwatch(dayIdx, blockId) {
-      const block = (appData.studyBlocks[String(dayIdx)] || []).find(b => b.id === blockId);
-      if (!block) return;
-      block.timerAccumulatedSec = 0;
-      block.timerStartedAt = null;
-      block.timerUpdatedAt = unixSecondsNow();
+    function saveGlobalStopwatchSession() {
+      const sessionSec = getCurrentSessionSeconds();
+      if (sessionSec <= 0) return;
+      appData.todaySavedSoloSec = (Number(appData.todaySavedSoloSec) || 0) + sessionSec;
+      appData.todayStopwatchSec = 0;
+      appData.todayStopwatchStartedAt = null;
+      appData.todayStopwatchUpdatedAt = unixSecondsNow();
+      saveAppData(true);
+      renderApp(false);
+      showToast('Время сохранено', `+${formatHumanDuration(sessionSec)} добавлено в общую статистику.`);
+    }
+
+    function resetGlobalStopwatch() {
+      appData.todayStopwatchSec = 0;
+      appData.todayStopwatchStartedAt = null;
+      appData.todayStopwatchUpdatedAt = unixSecondsNow();
       saveAppData(true);
       renderApp(false);
     }
 
     // Live 1-second stopwatch DOM ticker
     setInterval(() => {
-      const todayIdx = getTodayDayIndex();
-      const blocks = appData.studyBlocks[String(todayIdx)] || [];
-      let anyRunning = false;
-      blocks.forEach(b => {
-        if (b.timerStartedAt != null) {
-          anyRunning = true;
-          const el = document.getElementById(`sw_${b.id}`);
-          if (el) el.textContent = formatHHMMSS(getBlockElapsedSeconds(b));
-        }
-      });
-      if (anyRunning) {
+      if (appData.todayStopwatchStartedAt != null) {
+        const sessionSec = getCurrentSessionSeconds();
         const todaySec = getTodaySoloSeconds();
         const totalSec = (appData.historicalSoloSeconds || 0) + todaySec;
+        const elMain = document.getElementById('globalStopwatchDisplay');
         const elTodayQuick = document.getElementById('todayQuickSoloLabel');
         const elToday = document.getElementById('soloTodayLabel');
         const elTotal = document.getElementById('soloTotalLabel');
+        if (elMain) elMain.textContent = formatHHMMSS(sessionSec);
         if (elTodayQuick) elTodayQuick.textContent = formatHumanDuration(todaySec);
         if (elToday) elToday.textContent = formatHumanDuration(todaySec);
         if (elTotal) elTotal.textContent = formatHumanDuration(totalSec);
@@ -2493,6 +2561,10 @@
         if (!appData.todayNotesUpdatedAt) appData.todayNotesUpdatedAt = {};
         appData.todayNotesUpdatedAt[k] = now;
       });
+      appData.todaySavedSoloSec = 0;
+      appData.todayStopwatchSec = 0;
+      appData.todayStopwatchStartedAt = null;
+      appData.todayStopwatchUpdatedAt = now;
       appData.todayNotes = {};
       saveAppData(true);
       closeModal();
@@ -2673,8 +2745,6 @@
             const baseTasks = block.tasks.filter(t => !t.isBonus);
             const doneCount = block.tasks.filter(t => t.status === 'done').length;
             const allBaseDone = baseTasks.length > 0 && baseTasks.every(t => t.status === 'done');
-            const elapsedSec = getBlockElapsedSeconds(block);
-            const isRunning = block.timerStartedAt != null;
             const hasNote = Boolean(appData.todayNotes && appData.todayNotes[block.subject]);
 
             const plusAnimClass = lastBonusAnim.blockId === block.id
@@ -2704,30 +2774,6 @@
                     <span class="text-xs font-bold px-2.5 py-1.5 rounded-xl ios-card-elevated ${doneCount > baseTasks.length ? 'text-emerald-400' : ''}">
                       ${doneCount}/${baseTasks.length}
                     </span>
-                  </div>
-                </div>
-
-                <!-- Stopwatch 00:00:00 -->
-                <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl ios-card-elevated">
-                  <div class="flex items-center gap-2.5">
-                    <span class="w-2.5 h-2.5 rounded-full ${isRunning ? 'bg-emerald-400 pulse-dot' : 'bg-zinc-500'}"></span>
-                    <span id="sw_${block.id}" class="stopwatch-digits text-base font-bold ${isRunning ? 'text-emerald-400' : ''}">
-                      ${formatHHMMSS(elapsedSec)}
-                    </span>
-                  </div>
-                  <div class="flex items-center gap-2">
-                    ${elapsedSec > 0 ? `
-                      <button onclick="resetStopwatch(${todayIdx}, '${block.id}')" title="Сбросить секундомер"
-                        class="w-8 h-8 rounded-xl bg-zinc-500/20 hover:bg-zinc-500/30 flex items-center justify-center transition" style="color: var(--text-secondary)">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
-                        </svg>
-                      </button>
-                    ` : ''}
-                    <button onclick="toggleStopwatch(${todayIdx}, '${block.id}')"
-                      class="px-4 py-1.5 rounded-xl text-xs font-bold transition ${isRunning ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30' : 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'}">
-                      ${isRunning ? 'Пауза' : 'Старт'}
-                    </button>
                   </div>
                 </div>
 
@@ -2761,6 +2807,9 @@
           }).join('');
 
       lastBonusAnim = { blockId: null, taskId: null, dir: null };
+      const isGlobalRunning = appData.todayStopwatchStartedAt != null;
+      const sessionSec = getCurrentSessionSeconds();
+      const savedTodaySec = Number(appData.todaySavedSoloSec) || 0;
 
       return `
         <div class="tab-animate space-y-5">
@@ -2791,48 +2840,76 @@
                 <button onclick="openAddBlockModal(${todayIdx})" class="px-3 py-1.5 rounded-xl bg-blue-500/15 text-blue-400 hover:bg-blue-500/25 text-xs font-bold transition">+ Добавить блок</button>
               </div>
 
+              <!-- Single Unified Daily Stopwatch -->
+              <div class="ios-card px-5 py-4 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full ${isGlobalRunning ? 'bg-emerald-400 pulse-dot' : 'bg-zinc-500'}"></span>
+                    <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--text-secondary)">Секундомер подготовки</span>
+                    ${savedTodaySec > 0 ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400">Сохранено: ${formatHumanDuration(savedTodaySec)}</span>` : ''}
+                  </div>
+                  ${sessionSec > 0 ? `
+                    <button onclick="resetGlobalStopwatch()" title="Сбросить текущую сессию без сохранения"
+                      class="text-[11px] font-semibold opacity-60 hover:opacity-100 hover:text-red-400 transition flex items-center gap-1">
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+                      </svg>
+                      <span>Сброс</span>
+                    </button>
+                  ` : ''}
+                </div>
+
+                <div class="flex items-center justify-between gap-3">
+                  <div id="globalStopwatchDisplay" class="stopwatch-digits text-2xl font-extrabold leading-tight ${isGlobalRunning ? 'text-emerald-400' : ''}">
+                    ${formatHHMMSS(sessionSec)}
+                  </div>
+                  <div class="flex items-center gap-2">
+                    ${sessionSec > 0 ? `
+                      <button onclick="saveGlobalStopwatchSession()"
+                        class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition">
+                        Сохранить
+                      </button>
+                    ` : ''}
+                    <button onclick="toggleGlobalStopwatch()"
+                      class="px-5 py-2 rounded-xl text-xs font-bold transition ${isGlobalRunning ? 'bg-amber-500/20 text-amber-400 hover:bg-amber-500/30' : 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'}">
+                      ${isGlobalRunning ? 'Пауза' : 'Старт'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Study Block Cards -->
               <div class="space-y-4">
                 ${blocksHtml}
               </div>
             </div>
 
-            <!-- Right Column: Plan Summary + Schedule -->
-            <div class="lg:col-span-4 space-y-4 lg:sticky lg:top-6">
-              <!-- Plan Summary Card -->
-              <div class="ios-card p-5 space-y-4">
+            <!-- Right Side Column: Today's Plan Summary + Schedule -->
+            <div class="lg:col-span-4 space-y-4">
+              <!-- Compact Plan Summary Card -->
+              <div class="ios-card p-5 space-y-3">
                 <div class="flex items-center justify-between">
                   <span class="text-xs font-bold uppercase tracking-wider" style="color: var(--text-secondary)">План на сегодня</span>
                   <span class="text-xs font-extrabold text-emerald-400">${stats.progressPct}%</span>
                 </div>
 
                 <div class="space-y-2">
-                  <div class="flex items-center justify-between text-sm">
-                    <span class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>Сделано</span>
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-emerald-400"></span>Сделано</span>
                     <span class="font-extrabold text-emerald-400">${stats.totalDone}</span>
                   </div>
-                  <div class="flex items-center justify-between text-sm">
-                    <span class="flex items-center gap-2" style="color: var(--text-secondary)"><span class="w-2.5 h-2.5 rounded-full bg-blue-400"></span>Русский</span>
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="flex items-center gap-2" style="color: var(--text-secondary)"><span class="w-2 h-2 rounded-full bg-blue-400"></span>Русский (${rusRem.lessons} зан.)</span>
                     <span class="font-bold">ост. ${stats.rusRemaining}</span>
                   </div>
-                  <div class="flex items-center justify-between text-sm">
-                    <span class="flex items-center gap-2" style="color: var(--text-secondary)"><span class="w-2.5 h-2.5 rounded-full bg-purple-400"></span>Информатика</span>
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="flex items-center gap-2" style="color: var(--text-secondary)"><span class="w-2 h-2 rounded-full bg-purple-400"></span>Информ. (${infRem.lessons} зан.)</span>
                     <span class="font-bold">ост. ${stats.infRemaining}</span>
                   </div>
                 </div>
 
                 <div class="w-full h-2 rounded-full overflow-hidden" style="background: var(--square-empty)">
                   <div class="h-full bg-gradient-to-r from-emerald-400 to-green-500 rounded-full transition-all duration-300" style="width: ${stats.progressPct}%"></div>
-                </div>
-
-                <div class="pt-3 border-t space-y-1.5 text-xs" style="border-color: var(--border-subtle)">
-                  <div class="flex items-center justify-between">
-                    <span style="color: var(--text-secondary)">До ЕГЭ (Русский)</span>
-                    <span class="font-bold text-blue-400">${rusRem.lessons} зан. (${rusRem.days} дн.)</span>
-                  </div>
-                  <div class="flex items-center justify-between">
-                    <span style="color: var(--text-secondary)">До ЕГЭ (Информ.)</span>
-                    <span class="font-bold text-purple-400">${infRem.lessons} зан. (${infRem.days} дн.)</span>
-                  </div>
                 </div>
               </div>
 
